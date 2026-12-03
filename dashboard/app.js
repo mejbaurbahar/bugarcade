@@ -772,12 +772,29 @@ function renderMapSide(map) {
     overlay.append(r);
   }
   const form = deviceFormFactor(shot.key);
+  const liveUrl = info && info.pageUrl;
+  const useLive = liveUrl && S.livePreview && !S.picking;
+  const stage = h("div", { class: "screen-stage" });
+  if (useLive) {
+    const ifr = h("iframe", { class: "live-frame", src: liveUrl, title: `Live preview ${W}x${H}`, style: `width:${W}px;height:${H}px` });
+    stage.append(ifr);
+    requestAnimationFrame(() => {
+      const sw = stage.clientWidth || (form === "desktop" ? 380 : 240);
+      ifr.style.transform = `scale(${sw / W})`;
+    });
+  } else {
+    stage.append(h("img", { src: screenUrl(shot.key, shot.nn), alt: "" }), canvas, overlay);
+    requestAnimationFrame(() => paintHeat(canvas, mapPoints(n, shot.key, shot.nn), 0.6));
+  }
+  const previewToggle = liveUrl && !S.picking ? h("div", { class: "preview-toggle" },
+    h("button", { type: "button", class: `ftab${!S.livePreview ? " on" : ""}`, onclick: () => { S.livePreview = false; renderMap(); } }, "🖼️ Screenshot"),
+    h("button", { type: "button", class: `ftab${S.livePreview ? " on" : ""}`, onclick: () => { S.livePreview = true; renderMap(); } }, "🌐 Live Screen"),
+    h("a", { class: "btn-link", href: liveUrl, target: "_blank", rel: "noopener", style: "padding:3px 8px;font-size:10.5px" }, "↗ Open")) : null;
   const phone = h("div", { class: `phone map-phone form-${form}${S.picking ? " pick" : ""}`, style: `aspect-ratio:${W} / ${H}` },
     form === "desktop" ? h("div", { class: "desktop-bar", "aria-hidden": "true" },
       h("span", { class: "win-dots" }, h("i"), h("i"), h("i")),
       h("span", { class: "win-title" }, `${deviceOf(shot.key)} · ${W}×${H}`)) : null,
-    h("div", { class: "screen-stage" }, h("img", { src: screenUrl(shot.key, shot.nn), alt: "" }), canvas, overlay));
-  requestAnimationFrame(() => paintHeat(canvas, mapPoints(n, shot.key, shot.nn), 0.6));
+    stage);
 
   const mapper = S.data.personas.find((p) => p.mapper && n.visits.some((v) => v.key === p.key));
   const testers = [...n.testers].map((key) => {
@@ -813,6 +830,7 @@ function renderMapSide(map) {
     h("div", { class: "side-head" }, h("h2", {}, screenTitle(info, shot.nn)), h("button", { class: "icon", title: "Back to the overview (Esc)", "aria-label": "Close", onclick: () => { S.mapSel = null; renderMap(); } }, "×")),
     h("p", { class: "hint" }, `${seenBy} · ${n.visits.length} screenshot${n.visits.length > 1 ? "s" : ""}`),
     pathBox,
+    previewToggle,
     phone,
     n.visits.length > 1 ? h("div", { class: "shots" }, ...n.visits.map((v) => h("button", { class: `shot form-${deviceFormFactor(v.key)}${v === shot ? " on" : ""}`, title: `${traceOf(v.key).persona.id}, screenshot ${v.nn}`, onclick: () => { S.mapShot = { key: v.key, nn: v.nn }; renderMap(); } },
       h("img", { src: screenUrl(v.key, v.nn), alt: "" })))) : null,

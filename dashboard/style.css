@@ -145,7 +145,10 @@ h2:first-child { margin-top: 0; }
 .win-dots i:nth-child(2) { background: #ffbd2e; }
 .win-dots i:nth-child(3) { background: #7af26a; }
 .win-title { font-family: "Silkscreen", monospace; font-size: 10.5px; color: #ffe9b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.screen-stage { position: relative; flex: 1; min-height: 0; width: 100%; height: 100%; }
+.screen-stage { position: relative; flex: 1; min-height: 0; width: 100%; height: 100%; overflow: hidden; }
+.preview-toggle { display: flex; gap: 6px; align-items: center; justify-content: center; margin-bottom: 8px; }
+.preview-toggle .ftab.on { background: var(--accent); color: var(--accent-ink); border-color: #0f0d1a; }
+.live-frame { position: absolute; left: 0; top: 0; border: 0; background: #fff; transform-origin: 0 0; }
 .phone img, .phone canvas, .phone svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .phone img { object-fit: fill; }
 .phone canvas { pointer-events: none; opacity: .82; }

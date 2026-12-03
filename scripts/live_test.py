@@ -27,7 +27,53 @@ def slug(text):
     return re.sub(r"[^a-z0-9_-]+", "-", text.lower()).strip("-") or "screen"
 
 
-def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None):
+def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None):
+    png_path = pdir / f"{nn}.png"
+    page.screenshot(path=str(png_path), scale="css", timeout=30000)
+    state = page.evaluate(ELEMENTS_JS)
+    overflow = page.evaluate("() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })")
+    title = (page.title() or url)[:80]
+    raw_els = state.get("elements", [])
+    dash_els = []
+    for el in raw_els:
+        name = (el.get("name") or el.get("value") or "").strip()
+        if not name:
+            continue
+        x1, y1 = int(round(el["x"])), int(round(el["y"]))
+        x2, y2 = int(round(el["x"] + el["w"])), int(round(el["y"] + el["h"]))
+        dash_els.append({
+            "label": name[:120],
+            "id": "",
+            "bounds": [x1, y1, x2, y2],
+            "clickable": el.get("kind") in ("button", "field"),
+            "selected": False,
+        })
+    (pdir / f"{nn}.json").write_text(
+        json.dumps({"title": title, "url": page.url or url, "elements": dash_els}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    issues = []
+    if load_err:
+        issues.append({"title": f"Page failed to load cleanly: {load_err}", "severity": "blocker", "screens": [nn]})
+    if overflow["sw"] > overflow["iw"] + 2:
+        issues.append({
+            "title": f"Horizontal overflow detected ({overflow['sw']}px content on {overflow['iw']}px viewport)",
+            "severity": "major",
+            "screens": [nn],
+        })
+    a11y_line = a11y.web(raw_els, w, h)
+    if a11y_line:
+        issues.append({"title": a11y_line, "severity": "minor", "screens": [nn]})
+    for msg in errors[:5]:
+        issues.append({"title": msg[:160], "severity": "major", "screens": [nn]})
+    for msg in http_errors[:5]:
+        issues.append({"title": msg[:160], "severity": "minor", "screens": [nn]})
+    errors.clear()
+    http_errors.clear()
+    return issues
+
+
+def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, actions=None):
     """Captures one or more screen profiles on `url` and returns the created run Path."""
     parsed = urlsplit(url.strip())
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -94,53 +140,38 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None):
                 except Exception as e:
                     load_err = str(e).splitlines()[0][:200]
 
-                png_path = pdir / "01.png"
-                page.screenshot(path=str(png_path), scale="css", timeout=30000)
-                state = page.evaluate(ELEMENTS_JS)
-                overflow = page.evaluate(
-                    "() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })"
-                )
-                title = (page.title() or app_name)[:80]
+                issues = _capture_step(page, pdir, "01", url, w, h, errors, http_errors, load_err)
+                steps = [{"id": "s1", "action": {"type": "launchApp"}, "evidence": {"screen": "01", "size": [w, h]}}]
+
+                for a_idx, act in enumerate(actions or [], start=2):
+                    nn = f"{a_idx:02d}"
+                    atype = act.get("type")
+                    target = act.get("target") or ""
+                    try:
+                        if atype == "scroll":
+                            dy = round(h * 0.75) * (-1 if target == "up" else 1)
+                            page.mouse.wheel(0, dy) if not has_touch else page.evaluate(f"window.scrollBy(0, {dy})")
+                            page.wait_for_timeout(500)
+                            steps.append({"id": f"s{a_idx}", "action": {"type": "scroll", "direction": target or "down"}, "evidence": {"screen": nn, "size": [w, h]}})
+                        elif atype == "click" and target:
+                            loc = page.get_by_text(target, exact=False).first
+                            loc.click(timeout=5000)
+                            with contextlib.suppress(Exception):
+                                page.wait_for_load_state("domcontentloaded", timeout=5000)
+                            page.wait_for_timeout(600)
+                            steps.append({"id": f"s{a_idx}", "action": {"type": "tapOn", "target": {"text": target}}, "evidence": {"screen": nn, "size": [w, h]}})
+                        elif atype == "type" and target:
+                            inp = page.locator("input:visible, textarea:visible").first
+                            inp.fill(target, timeout=4000)
+                            page.wait_for_timeout(400)
+                            steps.append({"id": f"s{a_idx}", "action": {"type": "inputText", "target": {"text": target}}, "evidence": {"screen": nn, "size": [w, h]}})
+                        else:
+                            continue
+                        issues.extend(_capture_step(page, pdir, nn, url, w, h, errors, http_errors))
+                    except Exception as e:
+                        issues.append({"title": f"Action '{atype} {target}' failed: {str(e).splitlines()[0][:120]}", "severity": "major", "screens": [steps[-1]["evidence"]["screen"]]})
+
                 context.close()
-
-                raw_els = state.get("elements", [])
-                dash_els = []
-                for el in raw_els:
-                    name = (el.get("name") or el.get("value") or "").strip()
-                    if not name:
-                        continue
-                    x1, y1 = int(round(el["x"])), int(round(el["y"]))
-                    x2, y2 = int(round(el["x"] + el["w"])), int(round(el["y"] + el["h"]))
-                    dash_els.append({
-                        "label": name[:120],
-                        "id": "",
-                        "bounds": [x1, y1, x2, y2],
-                        "clickable": el.get("kind") in ("button", "field"),
-                        "selected": False,
-                    })
-
-                (pdir / "01.json").write_text(
-                    json.dumps({"title": title, "url": url, "elements": dash_els}, ensure_ascii=False),
-                    encoding="utf-8",
-                )
-
-                issues = []
-                if load_err:
-                    issues.append({"title": f"Page failed to load cleanly: {load_err}", "severity": "blocker", "screens": ["01"]})
-                if overflow["sw"] > overflow["iw"] + 2:
-                    issues.append({
-                        "title": f"Horizontal overflow detected ({overflow['sw']}px content on {overflow['iw']}px viewport)",
-                        "severity": "major",
-                        "screens": ["01"],
-                    })
-                a11y_line = a11y.web(raw_els, w, h)
-                if a11y_line:
-                    issues.append({"title": a11y_line, "severity": "minor", "screens": ["01"]})
-                for msg in errors[:5]:
-                    issues.append({"title": msg[:160], "severity": "major", "screens": ["01"]})
-                for msg in http_errors[:5]:
-                    issues.append({"title": msg[:160], "severity": "minor", "screens": ["01"]})
-
                 (pdir / "findings.json").write_text(json.dumps({"issues": issues}, ensure_ascii=False), encoding="utf-8")
 
                 trace = {
@@ -151,13 +182,7 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None):
                         "locale": locale or "en-US",
                         "context": {"device": label, "platform": "web", "form": form, "brand": brand},
                     },
-                    "steps": [
-                        {
-                            "id": "s1",
-                            "action": {"type": "launchApp"},
-                            "evidence": {"screen": "01", "size": [w, h]},
-                        }
-                    ],
+                    "steps": steps,
                 }
                 (pdir / "trace.json").write_text(json.dumps(trace, ensure_ascii=False, indent=2), encoding="utf-8")
         finally:

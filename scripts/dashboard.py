@@ -306,6 +306,7 @@ def load_persona(personas, roots, i, trace_path):
             elements = screen_elements(xml_path)
             title = title_of(elements)
         screens[m.group(1)] = {"file": f.name, "elements": elements, "title": title,
+                               "pageUrl": (json_info or {}).get("url") if isinstance(json_info, dict) else None,
                                "_tokens": tokens(elements), "_layout": screen_layout(xml_path)}
         # Optional: where a saliency model predicts the eye goes, [[x, y, weight], ...] in 0..1.
         # The map shows it instead of its own estimate.
@@ -504,6 +505,8 @@ def make_handler(app):
                 if not isinstance(body, dict) or not body.get("prompt"):
                     return self.send(400, {"error": "prompt is required"})
                 import chat_runner
+                with app.lock:
+                    current_run = load_run(app.roots)
                 res = chat_runner.handle_chat(
                     body["prompt"],
                     app_path=body.get("appPath", ""),
@@ -514,6 +517,7 @@ def make_handler(app):
                     hf_model=body.get("hfModel", ""),
                     hf_token=body.get("hfToken", ""),
                     app_loader=load_run,
+                    current_run=current_run,
                 )
                 if res.get("runLoaded") and res.get("runDir"):
                     rdir = Path(res["runDir"]).resolve()

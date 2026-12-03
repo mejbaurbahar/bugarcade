@@ -48,6 +48,23 @@ class ChatRunnerTests(unittest.TestCase):
         ids = chat_runner.pick_devices_from_prompt("Test https://nerja.ai on iPhone 16 Pro and MacBook Air")
         self.assertEqual(ids, ["macbook-air-13", "iphone-16-pro"])
 
+    def test_actions_and_current_run_qa(self):
+        acts = chat_runner.pick_actions_from_prompt('Test https://nerja.ai — click "See how it works" and scroll down')
+        self.assertEqual(acts, [{"type": "click", "target": "See how it works"}, {"type": "scroll", "target": "down"}])
+        fake_run = {
+            "run": "live-1",
+            "appName": "nerja.ai",
+            "personas": [{
+                "key": "iphone-16-pro", "mapper": False,
+                "trace": {"persona": {"id": "iPhone 16 Pro", "context": {"device": "iPhone 16 Pro", "form": "mobile"}}, "steps": [{"id": "s1", "evidence": {"size": [402, 874]}}]},
+                "findings": {"issues": [{"title": "CSP error", "severity": "major", "screens": ["01"]}]},
+                "screens": {},
+            }],
+        }
+        res = chat_runner.handle_chat("What bugs were found?", current_run=fake_run)
+        self.assertTrue(res["ok"])
+        self.assertIn("CSP error", res["reply"])
+
     def test_apk_prompt_handling(self):
         with tempfile.NamedTemporaryFile(suffix=".apk") as tf:
             res = chat_runner.handle_chat(f"Check my app {tf.name}")

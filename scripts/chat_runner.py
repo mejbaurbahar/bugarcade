@@ -35,6 +35,25 @@ HF_MODELS = [
 ]
 
 
+def pick_actions_from_prompt(prompt):
+    """Extracts interactive actions (click, scroll, type) from a natural-language prompt."""
+    actions = []
+    # Quoted or unquoted click/tap/open target: e.g. click "Pricing" or click Pricing
+    for m in re.finditer(r'(?:click|tap|open|press)\s+(?:"([^"]+)"|\'([^\']+)\'|([A-Za-z0-9 _-]{2,30}?)(?=\s+(?:and|then|on|in|to|scroll|$)|[,.;]|$))', prompt, re.I):
+        target = (m.group(1) or m.group(2) or m.group(3) or "").strip()
+        if target and not URL_RE.match(target):
+            actions.append({"type": "click", "target": target})
+    for m in re.finditer(r'(?:type|enter|fill|search)\s+(?:"([^"]+)"|\'([^\']+)\')', prompt, re.I):
+        val = (m.group(1) or m.group(2) or "").strip()
+        if val:
+            actions.append({"type": "type", "target": val})
+    if re.search(r"\bscroll\s+up\b", prompt, re.I):
+        actions.append({"type": "scroll", "target": "up"})
+    elif re.search(r"\b(scroll|scroll\s+down|footer)\b", prompt, re.I):
+        actions.append({"type": "scroll", "target": "down"})
+    return actions[:5]
+
+
 def pick_locale_from_prompt(prompt, default="en-US"):
     m = LOCALE_RE.search(prompt)
     if m:
@@ -244,6 +263,7 @@ def handle_chat(
     hf_model="",
     hf_token="",
     app_loader=None,
+    current_run=None,
 ):
     """Processes a user chat prompt, executes tests across matched/custom devices, and enriches with AI."""
     text = (prompt or "").strip()
@@ -254,19 +274,36 @@ def handle_chat(
     prov = (provider or "huggingface").strip().lower()
     model = (hf_model or HF_MODELS[0]["id"]).strip()
 
+    # 0. Question about the currently loaded run (no new URL/test requested)
+    low = text.lower()
     urls = URL_RE.findall(text)
-    target_url = urls[0] if urls else (selected_url.strip() if selected_url and URL_RE.match(selected_url.strip()) else "")
+    wants_run = bool(urls) or any(k in low for k in ("test ", "run ", "check ", "open ", "scroll", "click "))
+    asks_about_current = any(k in low for k in ("what bug", "finding", "summary", "explain", "how to fix", "score")) and not urls and current_run
+    if asks_about_current:
+        rdata = report.build_report_data(current_run)
+        s = rdata["summary"]
+        issues = "\n".join(f"• [{f['severity'].upper()}] {f['title']} ({f['device']}) — Fix: {f['hint']}" for f in rdata["findings"][:6])
+        telemetry = f"Current Run: {rdata['appName']}\nScore: {rdata['score']}/100 ({rdata['grade']})\nFindings:\n{issues or 'None'}"
+        ai_note, _ = call_ai(text, prov, model, token, telemetry)
+        reply = f"Current Run ({rdata['appName']}): {rdata['score']}/100 ({rdata['grade']}) · {s['devices']} devices · {s['totalFindings']} findings.\n" + (issues or "No issues detected!")
+        if ai_note:
+            reply += f"\n\n🤖 {prov.title()} ({model}):\n{ai_note}"
+        return {"ok": True, "reply": reply, "runLoaded": False, "reportUrl": "/api/report.html"}
 
-    # 1. Website / URL testing
-    if target_url and not (app_path and any(k in text.lower() for k in ("apk", "ipa", "android app", "ios app", "uploaded"))):
+    target_url = urls[0] if urls else (selected_url.strip() if selected_url and URL_RE.match(selected_url.strip()) and wants_run else "")
+
+    # 1. Website / URL testing (with optional multi-step actions: click, scroll, type)
+    if target_url and not (app_path and any(k in low for k in ("apk", "ipa", "android app", "ios app", "uploaded"))):
         chosen_screens = pick_screens_from_prompt(text, fallback_screens=screens)
-        run_theme = "light" if "light" in text.lower() else ("dark" if "dark" in text.lower() else theme)
+        actions = pick_actions_from_prompt(text)
+        run_theme = "light" if "light" in low else ("dark" if "dark" in low else theme)
         run_locale = pick_locale_from_prompt(text)
         run_dir = live_test.run_screen_test(
             target_url,
             chosen_screens,
             theme=run_theme,
             locale=run_locale,
+            actions=actions,
         )
         run_data = app_loader([run_dir]) if app_loader else {"run": run_dir.name, "personas": []}
         rdata = report.build_report_data(run_data)
@@ -275,14 +312,15 @@ def handle_chat(
 
         s = rdata["summary"]
         dev_names = ", ".join(s_item.get("label") or BY_ID[s_item["id"]]["name"] for s_item in chosen_screens)
+        act_str = f" · Actions: {', '.join(a['type'] + ' ' + a['target'] for a in actions)}" if actions else ""
         top_issues = "\n".join(f"• [{f['severity'].upper()}] {f['title']} ({f['device']})" for f in rdata["findings"][:6])
         telemetry = (
-            f"URL: {target_url}\nDevices ({s['devices']}): {dev_names}\nTheme: {run_theme} · Locale: {run_locale}\n"
+            f"URL: {target_url}\nDevices ({s['devices']}): {dev_names}{act_str}\nTheme: {run_theme} · Locale: {run_locale}\n"
             f"Health Score: {rdata['score']}/100 ({rdata['grade']})\nFindings ({s['totalFindings']}):\n{top_issues or 'None'}"
         )
         ai_note, ai_err = call_ai(text, prov, model, token, telemetry)
         reply = (
-            f"Tested {target_url} across {s['devices']} screen(s): {dev_names}.\n"
+            f"Tested {target_url} across {s['devices']} screen(s): {dev_names}{act_str}.\n"
             f"Theme: {run_theme} · Locale: {run_locale} · Health Score: {rdata['score']}/100 ({rdata['grade']}) · Findings: {s['totalFindings']}\n"
             + (f"\nTop findings:\n{top_issues}" if top_issues else "\nNo issues detected!")
         )
