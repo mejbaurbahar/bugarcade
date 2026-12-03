@@ -306,6 +306,15 @@ body:not(.static) .actions, body.edited .actions { display: flex; }
   margin: 0; padding: 10px 12px; border-radius: 4px; background: var(--hud); border: 2px solid var(--line);
   font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; color: var(--accent);
 }
+.chat-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.chat-log {
+  background: var(--hud); border: 2px solid var(--line); border-radius: 4px; padding: 10px;
+  min-height: 180px; max-height: 280px; overflow-y: auto; display: grid; gap: 8px; align-content: start;
+}
+.chat-msg { padding: 8px 10px; border-radius: 4px; border: 1.5px solid var(--line); font-size: 12.5px; white-space: pre-wrap; }
+.chat-msg.bot { background: var(--panel-2); border-left: 3px solid var(--accent); }
+.chat-msg.user { background: rgba(122, 242, 106, .12); border-color: var(--accent); margin-left: 24px; }
+.chat-msg b { display: block; font-family: "Silkscreen", monospace; font-size: 10px; color: var(--accent); margin-bottom: 3px; }
 .quick-modes { display: grid; gap: 8px; margin-bottom: 14px; }
 .qmode {
   display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px;

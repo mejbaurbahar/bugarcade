@@ -692,7 +692,9 @@ function introPanel(map) {
     h("button", { class: "qmode", onclick: () => window._openTester?.("phone") }, h("span", { style: "font-size:20px" }, "📱"),
       h("span", {}, h("b", {}, "Website — Phone / Tablet View"), h("small", {}, "Test on iPhone, Samsung Galaxy, Pixel, OnePlus & iPad"))),
     h("button", { class: "qmode", onclick: () => window._openTester?.("app") }, h("span", { style: "font-size:20px" }, "📦"),
-      h("span", {}, h("b", {}, "Mobile App Testing (iOS / Android)"), h("small", {}, "Run AI persona testers on Flutter, React Native, Kotlin & Swift")))) : null;
+      h("span", {}, h("b", {}, "Mobile App Testing (iOS / Android)"), h("small", {}, "Upload .apk/.ipa or select app path & run AI personas"))),
+    h("button", { class: "qmode", onclick: () => window._openChat?.() }, h("span", { style: "font-size:20px" }, "💬"),
+      h("span", {}, h("b", {}, "AI Tester Chat (Run by Prompt)"), h("small", {}, "Type any URL or device request and run tests automatically")))) : null;
   return [
     h("h2", { class: "intro-title" }, appName()),
     h("p", { class: "lead" }, robot ? `Every screen a robot found by tapping each button once, with no model, and the paths of ${keys.length} AI tester${keys.length === 1 ? "" : "s"} on top.`
@@ -986,6 +988,86 @@ function wireTestModal() {
       setTimeout(() => { $("#app-copy").textContent = "Copy Command"; }, 1500);
     });
   };
+
+  const appFile = $("#app-file");
+  if (appFile) {
+    appFile.onchange = () => {
+      const f = appFile.files && appFile.files[0];
+      if (!f) return;
+      $("#app-upload-status").textContent = "Uploading…";
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const r = await fetch("api/upload-app", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Dashboard": "1" },
+            body: JSON.stringify({ name: f.name, data: reader.result }),
+          });
+          const res = await r.json();
+          if (res.ok) {
+            $("#app-path").value = res.path;
+            $("#app-upload-status").textContent = `Uploaded (${Math.round(res.size / 1024)} KB)`;
+          } else {
+            $("#app-upload-status").textContent = "Upload failed";
+          }
+        } catch (_) { $("#app-upload-status").textContent = "Upload error"; }
+      };
+      reader.readAsDataURL(f);
+    };
+  }
+
+  // AI Chat Modal
+  const chatModal = $("#chat-modal");
+  const openChat = () => { if (chatModal) { chatModal.hidden = false; $("#chat-input")?.focus(); } };
+  window._openChat = openChat;
+  if ($("#chat-open-btn")) $("#chat-open-btn").onclick = openChat;
+  if ($("#chat-close")) $("#chat-close").onclick = () => { chatModal.hidden = true; };
+  if (chatModal) chatModal.addEventListener("click", (e) => { if (e.target === chatModal) chatModal.hidden = true; });
+  for (const qbtn of $("#chat-quick")?.querySelectorAll("button") || []) {
+    qbtn.onclick = () => { $("#chat-input").value = qbtn.dataset.q; sendChat(); };
+  }
+  const appendMsg = (who, text, reportUrl) => {
+    const log = $("#chat-log");
+    const msg = h("div", { class: `chat-msg ${who}` }, h("b", {}, who === "user" ? "YOU" : "BUGARCADE AI"), text,
+      reportUrl ? h("div", { style: "margin-top:6px" }, h("a", { class: "btn-link", href: reportUrl, target: "_blank", rel: "noopener" }, "📊 Open Full Report")) : null);
+    log.append(msg);
+    log.scrollTop = log.scrollHeight;
+  };
+  const sendChat = async () => {
+    const inp = $("#chat-input");
+    const prompt = inp.value.trim();
+    if (!prompt) return;
+    inp.value = "";
+    appendMsg("user", prompt);
+    const btn = $("#chat-send");
+    btn.disabled = true;
+    btn.textContent = "Running…";
+    try {
+      const r = await fetch("api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Dashboard": "1" },
+        body: JSON.stringify({
+          prompt,
+          appPath: $("#app-path")?.value.trim() || "",
+          url: $("#test-url")?.value.trim() || "",
+          theme: $("#test-theme")?.value || "dark",
+        }),
+      });
+      const res = await r.json();
+      appendMsg("bot", res.reply || res.error || "Done.", res.reportUrl);
+      if (res.runLoaded) {
+        S.mapSplit = true;
+        await loadRunData();
+      }
+    } catch (_) {
+      appendMsg("bot", "Could not reach the dashboard server.");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Send ▶";
+    }
+  };
+  if ($("#chat-send")) $("#chat-send").onclick = sendChat;
+  if ($("#chat-input")) $("#chat-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); sendChat(); } });
 
   for (const tab of $("#form-tabs").querySelectorAll(".ftab")) {
     tab.onclick = () => setFormTab(tab.dataset.form);

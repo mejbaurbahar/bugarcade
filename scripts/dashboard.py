@@ -480,6 +480,34 @@ def make_handler(app):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"null")
             except ValueError:
                 return self.send(400, {"error": "not JSON"})
+            if url.path == "/api/upload-app":
+                if not isinstance(body, dict) or not body.get("name") or not body.get("data"):
+                    return self.send(400, {"error": "name and base64 data are required"})
+                import base64
+                safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(body["name"]).name) or "app.apk"
+                up_dir = Path(__file__).resolve().parent.parent / "runs" / "uploads"
+                up_dir.mkdir(parents=True, exist_ok=True)
+                dest = up_dir / safe_name
+                raw = base64.b64decode(body["data"].split(",", 1)[-1])
+                dest.write_bytes(raw)
+                return self.send(200, {"ok": True, "path": str(dest), "name": safe_name, "size": len(raw)})
+            if url.path == "/api/chat":
+                if not isinstance(body, dict) or not body.get("prompt"):
+                    return self.send(400, {"error": "prompt is required"})
+                import chat_runner
+                res = chat_runner.handle_chat(
+                    body["prompt"],
+                    app_path=body.get("appPath", ""),
+                    selected_url=body.get("url", ""),
+                    theme=body.get("theme", "dark"),
+                    app_loader=load_run,
+                )
+                if res.get("runLoaded") and res.get("runDir"):
+                    rdir = Path(res["runDir"]).resolve()
+                    with app.lock:
+                        app.roots = [rdir]
+                        app.root = rdir
+                return self.send(200, res)
             if url.path == "/api/test-screen":
                 if not isinstance(body, dict) or not body.get("url"):
                     return self.send(400, {"error": "url is required"})

@@ -23,7 +23,9 @@
     <button id="test-web-btn" class="primary" title="Test a website on Desktop &amp; Laptop screens">🌐 Website (Web View)</button>
     <button id="test-phone-btn" class="primary" title="Test a website on Mobile &amp; Tablet phone screens">📱 Website (Phone View)</button>
     <button id="test-app-btn" class="ghost" title="Test an Android or iOS mobile app">📦 App Testing</button>
+    <button id="chat-open-btn" class="ghost" title="Chat with AI Tester to run tests by prompt">💬 AI Chat</button>
   </div>
+  <a id="website-link" class="btn-link" href="https://arcade.sqatesting.com/" target="_blank" rel="noopener" title="Open BugArcade Website">🏠 Website</a>
   <a id="report-open" class="btn-link" href="api/report.html" target="_blank" rel="noopener" title="Open QA Report (SUMMARY.md / HTML / PDF / JSON)">📊 Report</a>
   <button id="reset-run" class="ghost" hidden title="Return to the original run">Back to demo</button>
   <a id="gh-star-btn" class="btn-link" href="https://github.com/mejbaurbahar/bugarcade" target="_blank" rel="noopener" title="Star BugArcade on GitHub">★ <span id="gh-stars">0</span></a>
@@ -174,6 +176,15 @@
           </select>
         </div>
       </div>
+      <div class="box" style="margin-bottom:10px">
+        <h3>App Build (.apk / .ipa / folder path) <span id="app-upload-status" class="badge">Optional</span></h3>
+        <div class="row" style="margin-bottom:8px">
+          <input type="text" id="app-path" placeholder="Path to .apk, .ipa, or project folder (e.g. ./demo-app)">
+          <label class="btn-link fit" style="cursor:pointer">Upload APK/IPA
+            <input type="file" id="app-file" accept=".apk,.ipa,.app,.zip" hidden>
+          </label>
+        </div>
+      </div>
       <div class="row" style="margin-bottom:10px">
         <div>
           <label class="field-label" for="app-repo">GitHub Repo (optional, blank = demo app)</label>
@@ -201,6 +212,28 @@
         <span></span>
         <button type="button" class="fit primary" id="app-copy">Copy Command</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="help" id="chat-modal" role="dialog" aria-modal="true" aria-labelledby="chat-title" hidden>
+  <div class="help-card test-card">
+    <div class="side-head" style="margin-bottom:10px">
+      <h2 id="chat-title">💬 AI Tester Chat</h2>
+      <button class="icon" id="chat-close" aria-label="Close">×</button>
+    </div>
+    <p class="hint" style="margin:0 0 8px">Tell BugArcade what to test in plain English — it runs the browser or checks your app automatically.</p>
+    <div class="chat-quick" id="chat-quick">
+      <button type="button" class="ftab" data-q="Test https://nerja.ai on iPhone 16 Pro, Galaxy S24 and MacBook Air">Test nerja.ai (Phone + Mac)</button>
+      <button type="button" class="ftab" data-q="Test https://arcade.sqatesting.com on all devices">Test arcade.sqatesting.com</button>
+      <button type="button" class="ftab" data-q="Check my uploaded Android/iOS app">Check uploaded App</button>
+    </div>
+    <div class="chat-log" id="chat-log">
+      <div class="chat-msg bot"><b>BUGARCADE AI</b>Ready! Paste any URL or tell me which devices to test (e.g. <i>"Test https://nerja.ai on iPhone and Desktop"</i>).</div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input type="text" id="chat-input" placeholder="e.g. Test https://nerja.ai on Mobile and Desktop...">
+      <button type="button" id="chat-send" class="fit primary">Send ▶</button>
     </div>
   </div>
 </div>
