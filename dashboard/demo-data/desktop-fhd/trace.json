@@ -1,0 +1,32 @@
+{
+  "schema": "ecr/0.1",
+  "app": {
+    "id": "127.0.0.1:8777",
+    "platform": "web"
+  },
+  "persona": {
+    "id": "Monitor Desktop 1080p FHD (24\")",
+    "locale": "en-US",
+    "context": {
+      "device": "Monitor Desktop 1080p FHD (24\")",
+      "platform": "web",
+      "form": "desktop",
+      "brand": "Monitor"
+    }
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "action": {
+        "type": "launchApp"
+      },
+      "evidence": {
+        "screen": "01",
+        "size": [
+          1920,
+          1080
+        ]
+      }
+    }
+  ]
+}

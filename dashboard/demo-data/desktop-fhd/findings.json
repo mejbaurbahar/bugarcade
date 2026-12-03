@@ -1,0 +1,1 @@
+{"issues": [{"title": "accessibility check (confirm on the screenshot): 5 touch targets under 24 px: \"BUGARCADE\" 131x22 px at (90,30), \"OVERWORLD\" 81x19 px at (1384,30), \"SKILLS\" 46x19 px at (1466,30), \"SAVE FILES\" 78x19 px at (1546,30) and 1 more", "severity": "minor", "screens": ["01"]}]}

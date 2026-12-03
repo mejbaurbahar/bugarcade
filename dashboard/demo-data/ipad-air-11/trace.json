@@ -1,0 +1,32 @@
+{
+  "schema": "ecr/0.1",
+  "app": {
+    "id": "127.0.0.1:8777",
+    "platform": "web"
+  },
+  "persona": {
+    "id": "Apple iPad Air 11\"",
+    "locale": "en-US",
+    "context": {
+      "device": "Apple iPad Air 11\"",
+      "platform": "web",
+      "form": "tablet",
+      "brand": "Apple"
+    }
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "action": {
+        "type": "launchApp"
+      },
+      "evidence": {
+        "screen": "01",
+        "size": [
+          820,
+          1180
+        ]
+      }
+    }
+  ]
+}

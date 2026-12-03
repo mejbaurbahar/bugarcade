@@ -1,0 +1,32 @@
+{
+  "schema": "ecr/0.1",
+  "app": {
+    "id": "127.0.0.1:8777",
+    "platform": "web"
+  },
+  "persona": {
+    "id": "Samsung Galaxy S24",
+    "locale": "en-US",
+    "context": {
+      "device": "Samsung Galaxy S24",
+      "platform": "web",
+      "form": "mobile",
+      "brand": "Samsung"
+    }
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "action": {
+        "type": "launchApp"
+      },
+      "evidence": {
+        "screen": "01",
+        "size": [
+          360,
+          780
+        ]
+      }
+    }
+  ]
+}

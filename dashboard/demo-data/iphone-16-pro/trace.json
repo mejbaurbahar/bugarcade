@@ -1,0 +1,32 @@
+{
+  "schema": "ecr/0.1",
+  "app": {
+    "id": "127.0.0.1:8777",
+    "platform": "web"
+  },
+  "persona": {
+    "id": "Apple iPhone 16 Pro",
+    "locale": "en-US",
+    "context": {
+      "device": "Apple iPhone 16 Pro",
+      "platform": "web",
+      "form": "mobile",
+      "brand": "Apple"
+    }
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "action": {
+        "type": "launchApp"
+      },
+      "evidence": {
+        "screen": "01",
+        "size": [
+          402,
+          874
+        ]
+      }
+    }
+  ]
+}

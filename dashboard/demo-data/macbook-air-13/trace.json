@@ -1,0 +1,32 @@
+{
+  "schema": "ecr/0.1",
+  "app": {
+    "id": "127.0.0.1:8777",
+    "platform": "web"
+  },
+  "persona": {
+    "id": "Apple MacBook Air 13\"",
+    "locale": "en-US",
+    "context": {
+      "device": "Apple MacBook Air 13\"",
+      "platform": "web",
+      "form": "laptop",
+      "brand": "Apple"
+    }
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "action": {
+        "type": "launchApp"
+      },
+      "evidence": {
+        "screen": "01",
+        "size": [
+          1440,
+          900
+        ]
+      }
+    }
+  ]
+}

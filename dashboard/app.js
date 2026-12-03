@@ -1111,6 +1111,8 @@ async function start() {
     $("#demo-note").hidden = false;
     if (S.data.demoNote) $("#demo-note").textContent = S.data.demoNote;
   }
+  const forms = new Set(personaKeys().map(deviceFormFactor));
+  if (forms.size > 1) S.mapSplit = true;
   document.title = `App map · ${S.data.run}`;
   wire();
   render();
