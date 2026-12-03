@@ -1059,6 +1059,10 @@ async function loadRunData() {
 
 function wire() {
   try { applyTheme(localStorage.getItem("mat-theme") || "dark"); } catch (_) { applyTheme("dark"); }
+  fetch("https://api.github.com/repos/mejbaurbahar/bugarcade").then((r) => r.ok ? r.json() : null).then((d) => {
+    const el = $("#gh-stars");
+    if (el && d && typeof d.stargazers_count === "number") el.textContent = String(d.stargazers_count);
+  }).catch(() => {});
   const themeBtn = $("#theme-toggle");
   if (themeBtn) themeBtn.onclick = () => applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
   wireTestModal();

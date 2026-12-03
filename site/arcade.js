@@ -63,4 +63,12 @@
       });
     });
   });
+  // 5. Fetch live GitHub Star count
+  fetch("https://api.github.com/repos/mejbaurbahar/bugarcade")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      const el = document.getElementById("gh-stars");
+      if (el && d && typeof d.stargazers_count === "number") el.textContent = String(d.stargazers_count);
+    })
+    .catch(() => {});
 })();
