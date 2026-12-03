@@ -32,7 +32,12 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
     png_path = pdir / f"{nn}.png"
     page.screenshot(path=str(png_path), scale="css", timeout=30000)
     state = page.evaluate(ELEMENTS_JS)
-    overflow = page.evaluate("() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })")
+    overflow = page.evaluate("""() => {
+        const htmlOx = getComputedStyle(document.documentElement).overflowX;
+        const bodyOx = document.body ? getComputedStyle(document.body).overflowX : 'visible';
+        const clipped = (htmlOx === 'hidden' || htmlOx === 'clip' || bodyOx === 'hidden' || bodyOx === 'clip');
+        return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, clipped };
+    }""")
     title = (page.title() or url)[:80]
     raw_els = state.get("elements", [])
     dash_els = []
@@ -56,7 +61,7 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
     issues = []
     if load_err:
         issues.append({"title": f"Page failed to load cleanly: {load_err}", "severity": "blocker", "screens": [nn]})
-    if overflow["sw"] > overflow["iw"] + 2:
+    if not overflow["clipped"] and overflow["sw"] > overflow["iw"] + 2:
         issues.append({
             "title": f"Horizontal overflow detected ({overflow['sw']}px content on {overflow['iw']}px viewport)",
             "severity": "major",
@@ -65,10 +70,27 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
     a11y_line = a11y.web(raw_els, w, h)
     if a11y_line:
         issues.append({"title": a11y_line, "severity": "minor", "screens": [nn]})
-    for msg in errors[:5]:
-        issues.append({"title": msg[:160], "severity": "major", "screens": [nn]})
-    for msg in http_errors[:5]:
-        issues.append({"title": msg[:160], "severity": "minor", "screens": [nn]})
+
+    # Deduplicate errors and suppress generic Chromium console duplicates when HTTP status is already recorded
+    seen_msgs = set()
+    has_http = bool(http_errors)
+    for msg in errors:
+        if has_http and "Failed to load resource: the server responded with a status of" in msg:
+            continue
+        short = msg[:160]
+        if short not in seen_msgs:
+            seen_msgs.add(short)
+            issues.append({"title": short, "severity": "major", "screens": [nn]})
+            if len(seen_msgs) >= 5:
+                break
+    seen_http = set()
+    for msg in http_errors:
+        short = msg[:160]
+        if short not in seen_http:
+            seen_http.add(short)
+            issues.append({"title": short, "severity": "minor", "screens": [nn]})
+            if len(seen_http) >= 5:
+                break
     if mindset:
         with contextlib.suppress(Exception):
             issues.extend(mindsets.audit_page(page, mindset, nn))

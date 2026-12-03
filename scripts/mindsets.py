@@ -26,25 +26,43 @@ def audit_page(page, mindset, nn):
     issues = []
     if mindset == "tester":
         res = page.evaluate("""() => {
-            const brokenImgs = [...document.querySelectorAll('img')].filter(i => i.complete && i.naturalWidth === 0).length;
+            const isVisible = el => {
+                if (!el) return false;
+                const cs = getComputedStyle(el);
+                if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return false;
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+            };
+            const brokenImgs = [...document.querySelectorAll('img')].filter(i => {
+                if (!isVisible(i)) return false;
+                const src = (i.getAttribute('src') || '').trim();
+                if (!src || src.startsWith('data:')) return false;
+                if (i.getAttribute('loading') === 'lazy' && i.getBoundingClientRect().top > window.innerHeight) return false;
+                return i.complete && i.naturalWidth === 0;
+            }).length;
             const emptyLinks = [...document.querySelectorAll('a')].filter(a => {
+                if (!isVisible(a)) return false;
+                if (a.getAttribute('role') === 'button' || a.hasAttribute('onclick') || a.hasAttribute('aria-controls')) return false;
                 const h = (a.getAttribute('href') || '').trim();
                 return !h || h === '#';
             }).length;
-            const h1s = document.querySelectorAll('h1').length;
+            const h1s = [...document.querySelectorAll('h1')].filter(isVisible).length;
             return { brokenImgs, emptyLinks, h1s };
         }""")
         if res["brokenImgs"]:
-            issues.append({"title": f"[QA Tester] {res['brokenImgs']} broken image(s) (naturalWidth = 0)", "severity": "major", "screens": [nn]})
+            issues.append({"title": f"[QA Tester] {res['brokenImgs']} broken visible image(s) (naturalWidth = 0)", "severity": "major", "screens": [nn]})
         if res["emptyLinks"] > 3:
             issues.append({"title": f"[QA Tester] {res['emptyLinks']} dead/empty '#' links found", "severity": "minor", "screens": [nn]})
         if res["h1s"] == 0:
-            issues.append({"title": "[QA Tester] Missing <h1> heading on page", "severity": "cosmetic", "screens": [nn]})
+            issues.append({"title": "[QA Tester] Missing visible <h1> heading on page", "severity": "cosmetic", "screens": [nn]})
 
     elif mindset == "hacker":
         sec = page.evaluate("""() => {
             const isHttps = location.protocol === 'https:';
-            const tabnab = [...document.querySelectorAll('a[target="_blank"]')].filter(a => {
+            const tabnab = [...document.querySelectorAll('a[target="_blank"][href]')].filter(a => {
+                let u;
+                try { u = new URL(a.href, location.href); } catch { return false; }
+                if (!/^https?:$/i.test(u.protocol) || u.origin === location.origin) return false;
                 const rel = (a.getAttribute('rel') || '').toLowerCase();
                 return !rel.includes('noopener') && !rel.includes('noreferrer');
             }).length;
@@ -64,7 +82,20 @@ def audit_page(page, mindset, nn):
 
     elif mindset == "developer":
         dev = page.evaluate("""() => {
-            const noAlt = [...document.querySelectorAll('img')].filter(i => !i.hasAttribute('alt')).length;
+            const isVisible = el => {
+                if (!el) return false;
+                const cs = getComputedStyle(el);
+                if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return false;
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+            };
+            const noAlt = [...document.querySelectorAll('img')].filter(i => {
+                if (!isVisible(i)) return false;
+                if (i.getAttribute('aria-hidden') === 'true') return false;
+                const role = (i.getAttribute('role') || '').toLowerCase();
+                if (role === 'presentation' || role === 'none') return false;
+                return !i.hasAttribute('alt');
+            }).length;
             const hasViewport = !!document.querySelector('meta[name="viewport"]');
             const domCount = document.querySelectorAll('*').length;
             const nav = performance.getEntriesByType('navigation')[0];
