@@ -68,7 +68,28 @@
       <span><i class="lg-heat"></i>Where fingers land</span>
     </div>
   </div>
-  <aside class="panel map-side" id="map-side"></aside>
+  <aside class="panel map-side" id="map-side-shell">
+    <div class="side-tabs" id="side-tabs">
+      <button type="button" class="stab on" data-side="inspector">🗺️ Inspector</button>
+      <button type="button" class="stab" data-side="chat">💬 AI Chat</button>
+    </div>
+    <div id="map-side"></div>
+    <div id="side-chat" class="side-chat" hidden>
+      <div class="setup-pill" id="chat-setup-pill">Setup: Default · Qwen2.5-VL-72B</div>
+      <div class="chat-quick" id="chat-quick">
+        <button type="button" class="ftab" data-q="Run full test on my setup">▶ Run Setup</button>
+        <button type="button" class="ftab" data-q="Test https://nerja.ai on iPhone 16 Pro and MacBook Air">nerja.ai</button>
+        <button type="button" class="ftab" data-q="Check my uploaded Android/iOS app">Check APK/IPA</button>
+      </div>
+      <div class="chat-log" id="chat-log">
+        <div class="chat-msg bot"><b>BUGARCADE AI</b>Setup ready! Enter a prompt below and I will run the test and update the map on the left.</div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input type="text" id="chat-input" placeholder="e.g. Test https://nerja.ai on Mobile & Desktop...">
+        <button type="button" id="chat-send" class="fit primary">Send ▶</button>
+      </div>
+    </div>
+  </aside>
 </section>
 
 <div class="help" id="help-box" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
@@ -148,10 +169,25 @@
         </label>
       </div>
 
+      <div class="box" style="margin-top:10px;margin-bottom:4px">
+        <h3>🤖 Hugging Face AI Model (huggingface.co)</h3>
+        <div class="row">
+          <select id="hf-model">
+            <option value="Qwen/Qwen2.5-VL-72B-Instruct">Qwen2.5-VL-72B-Instruct (Vision + UI QA)</option>
+            <option value="Qwen/Qwen2.5-72B-Instruct">Qwen2.5-72B-Instruct (Fast QA Agent)</option>
+            <option value="meta-llama/Llama-3.3-70B-Instruct">Llama-3.3-70B-Instruct (General QA)</option>
+            <option value="deepseek-ai/DeepSeek-R1">DeepSeek-R1 (Deep Bug Reasoning)</option>
+            <option value="mistralai/Mistral-Small-24B-Instruct-2501">Mistral-Small-24B (Lightweight)</option>
+          </select>
+          <input type="password" id="hf-token" placeholder="HF Token (hf_... optional)" style="max-width:210px">
+        </div>
+      </div>
+
       <p class="status error" id="test-error" style="text-align:left;min-height:18px;margin:8px 0 0" hidden></p>
       <div class="row" style="margin-top:10px">
         <button type="button" class="fit" id="test-cancel">Cancel</button>
         <span></span>
+        <button type="button" class="fit" id="setup-done-web" title="Save setup and open AI Chat on the right side">✓ Setup Done → Chat</button>
         <button type="button" class="fit primary" id="test-start">Start Test</button>
       </div>
     </div>
@@ -180,7 +216,7 @@
         <h3>App Build (.apk / .ipa / folder path) <span id="app-upload-status" class="badge">Optional</span></h3>
         <div class="row" style="margin-bottom:8px">
           <input type="text" id="app-path" placeholder="Path to .apk, .ipa, or project folder (e.g. ./demo-app)">
-          <label class="btn-link fit" style="cursor:pointer">Upload APK/IPA
+          <label class="btn-link fit" style="cursor:pointer;background:var(--accent);color:var(--accent-ink);border-color:#0f0d1a">📁 Browse Computer (.apk / .ipa)
             <input type="file" id="app-file" accept=".apk,.ipa,.app,.zip" hidden>
           </label>
         </div>
@@ -210,30 +246,9 @@
       <div class="row" style="margin-top:10px">
         <button type="button" class="fit" id="app-cancel">Close</button>
         <span></span>
+        <button type="button" class="fit" id="setup-done-app" title="Save app setup and open AI Chat on the right side">✓ Setup Done → Chat</button>
         <button type="button" class="fit primary" id="app-copy">Copy Command</button>
       </div>
-    </div>
-  </div>
-</div>
-
-<div class="help" id="chat-modal" role="dialog" aria-modal="true" aria-labelledby="chat-title" hidden>
-  <div class="help-card test-card">
-    <div class="side-head" style="margin-bottom:10px">
-      <h2 id="chat-title">💬 AI Tester Chat</h2>
-      <button class="icon" id="chat-close" aria-label="Close">×</button>
-    </div>
-    <p class="hint" style="margin:0 0 8px">Tell BugArcade what to test in plain English — it runs the browser or checks your app automatically.</p>
-    <div class="chat-quick" id="chat-quick">
-      <button type="button" class="ftab" data-q="Test https://nerja.ai on iPhone 16 Pro, Galaxy S24 and MacBook Air">Test nerja.ai (Phone + Mac)</button>
-      <button type="button" class="ftab" data-q="Test https://arcade.sqatesting.com on all devices">Test arcade.sqatesting.com</button>
-      <button type="button" class="ftab" data-q="Check my uploaded Android/iOS app">Check uploaded App</button>
-    </div>
-    <div class="chat-log" id="chat-log">
-      <div class="chat-msg bot"><b>BUGARCADE AI</b>Ready! Paste any URL or tell me which devices to test (e.g. <i>"Test https://nerja.ai on iPhone and Desktop"</i>).</div>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <input type="text" id="chat-input" placeholder="e.g. Test https://nerja.ai on Mobile and Desktop...">
-      <button type="button" id="chat-send" class="fit primary">Send ▶</button>
     </div>
   </div>
 </div>

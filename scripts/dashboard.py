@@ -444,6 +444,9 @@ def make_handler(app):
             if url.path == "/api/devices":
                 import devices
                 return self.send(200, {"devices": devices.DEVICES})
+            if url.path == "/api/hf-models":
+                import chat_runner
+                return self.send(200, {"models": chat_runner.HF_MODELS})
             if url.path == "/api/report":
                 import report
                 with app.lock:
@@ -499,7 +502,10 @@ def make_handler(app):
                     body["prompt"],
                     app_path=body.get("appPath", ""),
                     selected_url=body.get("url", ""),
+                    screens=body.get("screens") or [],
                     theme=body.get("theme", "dark"),
+                    hf_model=body.get("hfModel", ""),
+                    hf_token=body.get("hfToken", ""),
                     app_loader=load_run,
                 )
                 if res.get("runLoaded") and res.get("runDir"):

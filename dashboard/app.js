@@ -1016,13 +1016,34 @@ function wireTestModal() {
     };
   }
 
-  // AI Chat Modal
-  const chatModal = $("#chat-modal");
-  const openChat = () => { if (chatModal) { chatModal.hidden = false; $("#chat-input")?.focus(); } };
+  // Right-Side Docked AI Chat + Setup Done flow
+  const setSideTab = (tab) => {
+    for (const b of $("#side-tabs")?.querySelectorAll(".stab") || []) b.classList.toggle("on", b.dataset.side === tab);
+    if ($("#map-side")) $("#map-side").hidden = tab !== "inspector";
+    if ($("#side-chat")) $("#side-chat").hidden = tab !== "chat";
+    if (tab === "chat") $("#chat-input")?.focus();
+  };
+  for (const b of $("#side-tabs")?.querySelectorAll(".stab") || []) b.onclick = () => setSideTab(b.dataset.side);
+
+  const updateSetupPill = () => {
+    const model = ($("#hf-model")?.value || "Qwen2.5-VL-72B").split("/").pop();
+    const target = activeMode === "app"
+      ? ($("#app-path")?.value.trim() || "App Testing")
+      : ($("#test-url")?.value.trim() || "Website");
+    const count = activeMode === "app" ? "iOS/Android" : `${selected.size} screens`;
+    if ($("#chat-setup-pill")) $("#chat-setup-pill").textContent = `Setup: ${target} · ${count} · ${model}`;
+  };
+  const finishSetupToChat = () => {
+    updateSetupPill();
+    modal.hidden = true;
+    setSideTab("chat");
+  };
+  if ($("#setup-done-web")) $("#setup-done-web").onclick = finishSetupToChat;
+  if ($("#setup-done-app")) $("#setup-done-app").onclick = finishSetupToChat;
+
+  const openChat = () => { updateSetupPill(); setSideTab("chat"); };
   window._openChat = openChat;
   if ($("#chat-open-btn")) $("#chat-open-btn").onclick = openChat;
-  if ($("#chat-close")) $("#chat-close").onclick = () => { chatModal.hidden = true; };
-  if (chatModal) chatModal.addEventListener("click", (e) => { if (e.target === chatModal) chatModal.hidden = true; });
   for (const qbtn of $("#chat-quick")?.querySelectorAll("button") || []) {
     qbtn.onclick = () => { $("#chat-input").value = qbtn.dataset.q; sendChat(); };
   }
@@ -1050,7 +1071,10 @@ function wireTestModal() {
           prompt,
           appPath: $("#app-path")?.value.trim() || "",
           url: $("#test-url")?.value.trim() || "",
+          screens: [...selected].map((id) => ({ id })),
           theme: $("#test-theme")?.value || "dark",
+          hfModel: $("#hf-model")?.value || "",
+          hfToken: $("#hf-token")?.value.trim() || "",
         }),
       });
       const res = await r.json();
