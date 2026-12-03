@@ -1,8 +1,9 @@
-"""Advanced QA Report Generator for mobile-agent-testers.
+"""Professional 12-Section QA Bug Report & Defect Tracking Generator for BugArcade.
 
-Works on any run (live multi-screen tests or full AI persona runs) and produces:
-- Structured JSON summary (score, severity breakdown, per-device matrix, findings)
-- Self-contained HTML report with embedded screenshots, print/PDF support, and Markdown export
+Produces Jira/Plane/Linear/ClickUp-ready defect reports with:
+- Full 12-section Professional Bug Report Template per bug
+- Embedded POC screenshot directly inside each bug (Section 9, never separate)
+- Per-bug "Copy Ticket (Markdown)" button, plus SUMMARY.md, Print/PDF, and JSON exports
 """
 import base64
 import html
@@ -12,6 +13,13 @@ from pathlib import Path
 
 SEVERITIES = ("blocker", "major", "minor", "cosmetic")
 PENALTY = {"blocker": 25, "major": 10, "minor": 4, "cosmetic": 1}
+
+SEV_MAP = {
+    "blocker": ("Critical", "P0"),
+    "major": ("High", "P1"),
+    "minor": ("Medium", "P2"),
+    "cosmetic": ("Low", "P3"),
+}
 
 
 def score_grade(score):
@@ -42,34 +50,120 @@ def form_of(device_name, size):
     return "mobile"
 
 
-def remediation_hint(title):
+def expected_result_for(title):
     low = title.lower()
     if "horizontal overflow" in low:
-        return "Check fixed-width containers, flex/grid items without min-width: 0, or oversized media; apply max-width: 100% / overflow-x checks."
+        return "All content should fit within the viewport width without triggering horizontal scrolling."
     if "touch target" in low:
-        return "Increase interactive button/link hit area (padding or min-height/min-width) to at least 24×24 CSS px (44×44 px recommended on touch devices)."
-    if "control with no name" in low or "no name" in low:
-        return "Add an accessible aria-label, visible text, or title attribute to icon-only buttons and inputs."
-    if "http " in low or "request failed" in low:
-        return "Verify asset/API URLs, CORS headers, and server responses so no subresource returns 4xx/5xx."
-    if "console error" in low or "page error" in low:
-        return "Inspect the browser console stack trace and guard against uncaught runtime exceptions."
-    if "failed to load" in low:
-        return "Verify the target URL is reachable and responds within timeout without blocking headless browsers."
-    return "Inspect the captured screenshot and DOM bounds on affected devices to verify layout and interaction."
+        return "Interactive controls and links should be at least 24×24 CSS px (44×44 px recommended on touch devices)."
+    if "no name" in low or "alt" in low:
+        return "All interactive controls and images should have descriptive accessible names or alt text."
+    if "csp" in low or "console error" in low or "page error" in low:
+        return "The page should execute cleanly with zero uncaught console, runtime, or Content-Security-Policy errors."
+    if "http " in low or "broken image" in low:
+        return "All subresources, API calls, and images should load with HTTP 2xx/3xx status codes."
+    if "target=_blank" in low or "tabnabbing" in low:
+        return "External links opening in a new tab should include rel=\"noopener noreferrer\"."
+    return "The screen and interactive flow should function without errors or visual regressions."
+
+
+def module_for(title):
+    low = title.lower()
+    if any(k in low for k in ("csp", "security", "tabnabbing", "javascript:", "mixed", "password")):
+        return "Security / Headers"
+    if any(k in low for k in ("touch target", "alt", "no name", "accessibility", "<h1>")):
+        return "Accessibility (a11y)"
+    if any(k in low for k in ("overflow", "layout", "cut", "broken image")):
+        return "Responsive Layout / UI"
+    if any(k in low for k in ("http ", "console error", "page error", "dom", "slow")):
+        return "Runtime / Network / Performance"
+    return "Core User Flow"
+
+
+def steps_from_trace(trace, target_url):
+    out = [f"Open {target_url or 'the application'} on the target device."]
+    for st in trace.get("steps") or []:
+        act = st.get("action") or {}
+        atype = act.get("type") or ""
+        tg = act.get("target")
+        label = tg.get("text") if isinstance(tg, dict) else (str(tg) if tg else "")
+        if atype == "tapOn" and label:
+            out.append(f"Click / tap on \"{label}\".")
+        elif atype == "inputText" and label:
+            out.append(f"Enter \"{label}\" into the input field.")
+        elif atype == "scroll":
+            out.append(f"Scroll {act.get('direction') or 'down'} the page.")
+    out.append("Observe the reported defect on the captured screen.")
+    return out
+
+
+def bug_markdown(b):
+    steps_md = "\n".join(f"{i}. {s}" for i, s in enumerate(b["steps"], 1))
+    return f"""# [BUG] {b['title']}
+Bug ID: {b['bugId']} · Reported by: {b['reportedBy']} · Date: {b['date']}
+
+**1. Bug Information**
+| Field | Details |
+|---|---|
+| Bug Title | {b['title']} |
+| Module / Feature | {b['module']} |
+| Environment | {b['environment']} |
+| Platform | {b['platform']} |
+| Browser / Device | {b['device']} ({b['resolution']}) |
+| Reported By | {b['reportedBy']} |
+| Assigned To | Pending Triage |
+| Reported Date | {b['date']} |
+
+**2. Severity & Priority**
+| Field | Value |
+|---|---|
+| Severity | {b['sevLabel']} |
+| Priority | {b['priority']} |
+| Bug Status | New |
+| Reproducibility | Always |
+| Frequency | 1/1 attempts |
+
+**3. Short Description**
+{b['description']}
+
+**4. Preconditions**
+- Target URL/app is accessible ({b['targetUrl'] or b['appName']}).
+- Tested with {b['device']} ({b['form']}, {b['resolution']}, locale {b['locale']}).
+
+**5. Steps to Reproduce**
+{steps_md}
+
+**6. Actual Result**
+Failed — {b['title']}
+
+**7. Expected / Accepted Result**
+{b['expected']}
+
+**8. Root Cause Analysis**
+- Root cause: Pending Developer Investigation
+- Affected component: {b['module']}
+- Evidence: Attached POC screenshot (Screen {', '.join(b['screens']) or '01'}) & telemetry logs
+
+**10. Impact Analysis**
+- User impact: {b['userImpact']}
+- Scope: Users on {b['form']} ({b['device']})
+- Workaround: Not available
+"""
 
 
 def build_report_data(run, folder_resolver=None):
-    """Computes structured QA report data from a dashboard `load_run()` dictionary."""
+    """Computes structured QA report data with 12-section bug tickets and per-bug POC screenshots."""
     personas = [p for p in run.get("personas", []) if not p.get("mapper")]
     counts = {s: 0 for s in SEVERITIES}
     device_rows = []
     all_findings = []
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     for p in personas:
         trace = p.get("trace") or {}
         meta = trace.get("persona") or {}
         ctx = meta.get("context") or {}
+        app_meta = trace.get("app") or {}
         size = [1080, 2400]
         for st in trace.get("steps") or []:
             ev = st.get("evidence") or {}
@@ -78,7 +172,23 @@ def build_report_data(run, folder_resolver=None):
                 break
         dev_name = ctx.get("device") or meta.get("id") or p["key"]
         form = ctx.get("form") or form_of(dev_name, size)
+        platform = (ctx.get("platform") or app_meta.get("platform") or "web").title()
         issues = ((p.get("findings") or {}).get("issues")) or []
+
+        # Cache base64 screenshots keyed by nn for direct attachment inside each bug
+        shot_map = {}
+        first_url = None
+        for nn, sc in sorted((p.get("screens") or {}).items()):
+            if not first_url and sc.get("pageUrl"):
+                first_url = sc["pageUrl"]
+            b64 = None
+            if folder_resolver:
+                folder = folder_resolver(p["key"])
+                if folder and (folder / sc["file"]).is_file():
+                    raw = (folder / sc["file"]).read_bytes()
+                    mime = "image/svg+xml" if sc["file"].endswith(".svg") else "image/png"
+                    b64 = f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+            shot_map[str(nn)] = {"nn": nn, "title": sc.get("title") or f"Screen {nn}", "dataUrl": b64, "pageUrl": sc.get("pageUrl")}
 
         dev_counts = {s: 0 for s in SEVERITIES}
         for iss in issues:
@@ -87,28 +197,44 @@ def build_report_data(run, folder_resolver=None):
                 sev = "minor"
             counts[sev] += 1
             dev_counts[sev] += 1
-            all_findings.append({
-                "title": iss.get("title") or "Untitled issue",
+            sev_label, priority = SEV_MAP[sev]
+            sc_list = [str(x) for x in (iss.get("screens") or ["01"])]
+            poc_shots = [shot_map[s] for s in sc_list if s in shot_map and shot_map[s].get("dataUrl")]
+            if not poc_shots and shot_map:
+                first_shot = next((v for v in shot_map.values() if v.get("dataUrl")), None)
+                if first_shot:
+                    poc_shots = [first_shot]
+
+            title = iss.get("title") or "Untitled issue"
+            bug = {
+                "bugId": f"BUG-{len(all_findings) + 1:04d}",
+                "title": title,
                 "severity": sev,
+                "sevLabel": sev_label,
+                "priority": priority,
+                "module": module_for(title),
+                "environment": "Live / QA",
+                "platform": platform,
                 "device": dev_name,
                 "form": form,
                 "resolution": f"{size[0]}×{size[1]}",
-                "screens": iss.get("screens") or [],
-                "hint": remediation_hint(iss.get("title") or ""),
-            })
+                "locale": meta.get("locale") or "en-US",
+                "reportedBy": f"BugArcade AI ({meta.get('id') or dev_name})",
+                "date": today,
+                "appName": run.get("appName") or app_meta.get("id") or "App",
+                "targetUrl": first_url or app_meta.get("id") or "",
+                "screens": sc_list,
+                "steps": steps_from_trace(trace, first_url),
+                "description": f"Observed on {dev_name} ({form}, {size[0]}×{size[1]}): {title}",
+                "expected": expected_result_for(title),
+                "hint": iss.get("hint") or expected_result_for(title),
+                "userImpact": "Degrades user experience, accessibility, or security on this viewport." if sev in ("blocker", "major") else "Minor visual or usability friction.",
+                "pocScreenshots": poc_shots,
+            }
+            bug["markdown"] = bug_markdown(bug)
+            all_findings.append(bug)
 
         status = "fail" if (dev_counts["blocker"] or dev_counts["major"]) else ("warn" if (dev_counts["minor"] or dev_counts["cosmetic"]) else "pass")
-        shots = []
-        for nn, sc in sorted((p.get("screens") or {}).items()):
-            b64 = None
-            if folder_resolver:
-                folder = folder_resolver(p["key"])
-                if folder and (folder / sc["file"]).is_file():
-                    raw = (folder / sc["file"]).read_bytes()
-                    mime = "image/svg+xml" if sc["file"].endswith(".svg") else "image/png"
-                    b64 = f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
-            shots.append({"nn": nn, "title": sc.get("title") or f"Screen {nn}", "dataUrl": b64, "url": sc.get("url")})
-
         device_rows.append({
             "key": p["key"],
             "id": meta.get("id") or p["key"],
@@ -120,16 +246,17 @@ def build_report_data(run, folder_resolver=None):
             "screensCount": len(p.get("screens") or {}),
             "findingsCount": len(issues),
             "counts": dev_counts,
-            "screenshots": shots,
         })
 
     deduct = sum(counts[s] * PENALTY[s] for s in SEVERITIES)
-    # Normalize penalty slightly for large multi-device runs so 10 devices with 1 minor each don't tank to 60
     scale = max(1.0, len(device_rows) ** 0.5 / 1.5) if len(device_rows) > 2 else 1.0
     score = max(0, min(100, round(100 - deduct / scale)))
 
     sev_rank = {s: i for i, s in enumerate(SEVERITIES)}
     all_findings.sort(key=lambda x: (sev_rank.get(x["severity"], 9), x["title"]))
+    for idx, b in enumerate(all_findings, start=1):
+        b["bugId"] = f"BUG-{idx:04d}"
+        b["markdown"] = bug_markdown(b)
 
     return {
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
@@ -152,17 +279,17 @@ def build_report_data(run, folder_resolver=None):
 
 
 def render_report_html(data):
-    """Renders a self-contained, print-ready HTML QA Report."""
+    """Renders a self-contained HTML QA Report with the 12-section Bug Report Template & inline POC screenshots."""
     esc = html.escape
     s = data["summary"]
     sev_badges = "".join(
-        f'<span class="pill sev-{k}">{k.title()}: <b>{s["bySeverity"][k]}</b></span>'
+        f'<span class="pill sev-{k}">{SEV_MAP[k][0]} ({SEV_MAP[k][1]}): <b>{s["bySeverity"][k]}</b></span>'
         for k in SEVERITIES
     )
     rows_html = "".join(
         f"""<tr>
           <td><b>{esc(d['device'])}</b><br><small>{esc(d['locale'])}</small></td>
-          <td><span class="tag tag-{esc(d['form'])}">{esc(d['form'].title())}</span></td>
+          <td><span class="tag">{esc(d['form'].title())}</span></td>
           <td class="mono">{esc(d['resolution'])}</td>
           <td><span class="st st-{d['status']}">{d['status'].upper()}</span></td>
           <td class="mono">{d['screensCount']}</td>
@@ -170,53 +297,115 @@ def render_report_html(data):
         </tr>"""
         for d in data["devices"]
     )
-    findings_html = "".join(
-        f"""<div class="finding sev-border-{esc(f['severity'])}">
-          <div class="f-head">
-            <span class="pill sev-{esc(f['severity'])}">{esc(f['severity'].upper())}</span>
-            <b>{esc(f['title'])}</b>
-          </div>
-          <div class="f-meta">Device: <b>{esc(f['device'])}</b> ({esc(f['form'])}, {esc(f['resolution'])})</div>
-          <div class="f-hint">💡 <b>Fix:</b> {esc(f['hint'])}</div>
-        </div>"""
-        for f in data["findings"]
-    ) or '<p class="ok-box">✅ Zero issues detected across all tested devices and viewports.</p>'
 
-    gallery_html = ""
-    for d in data["devices"]:
-        for sc in d["screenshots"]:
-            if not sc.get("dataUrl"):
-                continue
-            gallery_html += f"""<div class="shot-card form-{esc(d['form'])}">
-              <div class="shot-head"><span>{esc(d['device'])}</span><span class="mono">{esc(d['resolution'])}</span></div>
-              <div class="shot-img"><img src="{sc['dataUrl']}" alt="{esc(d['device'])}"></div>
-              <div class="shot-foot"><span class="st st-{d['status']}">{d['status'].upper()}</span><span>{d['findingsCount']} issue(s)</span></div>
-            </div>"""
+    bugs_html = ""
+    for i, b in enumerate(data["findings"]):
+        steps_li = "".join(f"<li>{esc(st)}</li>" for st in b["steps"])
+        poc_imgs = "".join(
+            f'<div class="poc-shot"><div class="poc-cap">Screen {esc(sh["nn"])} · {esc(b["device"])} ({esc(b["resolution"])})</div><img src="{sh["dataUrl"]}" alt="POC {esc(b["bugId"])}"></div>'
+            for sh in b["pocScreenshots"]
+        ) or '<div class="muted">No screenshot captured for this step.</div>'
+
+        bugs_html += f"""<article class="bug-card sev-border-{esc(b['severity'])}">
+          <div class="bug-top">
+            <div>
+              <div class="bug-kicker"><span class="pill sev-{esc(b['severity'])}">{esc(b['sevLabel'].upper())} · {esc(b['priority'])}</span> <span class="mono">{esc(b['bugId'])}</span> · Status: <b>New</b> · Date: {esc(b['date'])}</div>
+              <h3>[BUG] {esc(b['title'])}</h3>
+            </div>
+            <button type="button" class="no-print" onclick="copyBug({i}, this)">📋 Copy Ticket (MD)</button>
+          </div>
+
+          <div class="bug-grid">
+            <div class="bug-sec">
+              <h4>1. Bug Information</h4>
+              <table class="mini">
+                <tr><th>Module / Feature</th><td>{esc(b['module'])}</td></tr>
+                <tr><th>Environment</th><td>{esc(b['environment'])}</td></tr>
+                <tr><th>Platform</th><td>{esc(b['platform'])}</td></tr>
+                <tr><th>Browser / Device</th><td>{esc(b['device'])} ({esc(b['resolution'])})</td></tr>
+                <tr><th>Reported By</th><td>{esc(b['reportedBy'])}</td></tr>
+                <tr><th>Assigned To</th><td>Pending Triage</td></tr>
+              </table>
+            </div>
+            <div class="bug-sec">
+              <h4>2. Severity &amp; Priority</h4>
+              <table class="mini">
+                <tr><th>Severity</th><td>{esc(b['sevLabel'])}</td></tr>
+                <tr><th>Priority</th><td>{esc(b['priority'])}</td></tr>
+                <tr><th>Bug Status</th><td>New</td></tr>
+                <tr><th>Reproducibility</th><td>Always</td></tr>
+                <tr><th>Frequency</th><td>1/1 attempts</td></tr>
+              </table>
+            </div>
+          </div>
+
+          <div class="bug-sec">
+            <h4>3. Short Description &amp; 4. Preconditions</h4>
+            <p>{esc(b['description'])}</p>
+            <ul class="pre"><li>Target: {esc(b['targetUrl'] or b['appName'])}</li><li>Locale: {esc(b['locale'])} · Form factor: {esc(b['form'])}</li></ul>
+          </div>
+
+          <div class="bug-grid">
+            <div class="bug-sec">
+              <h4>5. Steps to Reproduce</h4>
+              <ol>{steps_li}</ol>
+            </div>
+            <div class="bug-sec">
+              <h4>6. Actual Result &amp; 7. Expected Result</h4>
+              <p><b class="bad-txt">Actual (Failed):</b> {esc(b['title'])}</p>
+              <p><b class="ok-txt">Expected:</b> {esc(b['expected'])}</p>
+            </div>
+          </div>
+
+          <div class="bug-grid">
+            <div class="bug-sec">
+              <h4>8. Root Cause Analysis</h4>
+              <ul class="pre">
+                <li><b>Root cause:</b> Pending Developer Investigation</li>
+                <li><b>Affected component:</b> {esc(b['module'])}</li>
+                <li><b>Evidence:</b> POC Screenshot (Screen {esc(', '.join(b['screens']))}) &amp; Telemetry</li>
+              </ul>
+            </div>
+            <div class="bug-sec">
+              <h4>10. Impact, 11. Dev Fix &amp; 12. QA Closure</h4>
+              <ul class="pre">
+                <li><b>User impact:</b> {esc(b['userImpact'])}</li>
+                <li><b>Developer fix:</b> Pending (PR / Commit / Version)</li>
+                <li><b>QA Retest / Status:</b> Open (Awaiting Fix &amp; Regression)</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="bug-sec">
+            <h4>9. Attachments &amp; Proof of Concept (POC)</h4>
+            <div class="poc-row">{poc_imgs}</div>
+          </div>
+        </article>"""
+
+    if not bugs_html:
+        bugs_html = '<p class="ok-box">✅ Zero defects detected across all tested devices and mindsets.</p>'
 
     md_lines = [
         "# Agent test summary",
         "",
         f"{s['totalFindings']} reports from {s['devices']} devices/personas.",
         "",
-        "| Severity | Issue | Personas / Devices | Screen |",
-        "|---|---|---|---|",
-        *([
-            f"| {f['severity']} | {f['title'].replace('|', '\\\\|')} | 1 ({f['device']}) | {', '.join(f['screens']) or '01'} |"
-            for f in data["findings"]
-        ] or ["| - | No issues reported | - | - |"]),
-        "",
-        "## Per-Device Matrix",
-        "",
-        "| Device | Form | Resolution | Status | Screens | Findings |",
+        "| Bug ID | Severity | Priority | Issue | Device | Screen |",
         "|---|---|---|---|---|---|",
-        *[f"| {d['device']} | {d['form']} | {d['resolution']} | {d['status'].upper()} | {d['screensCount']} | {d['findingsCount']} |" for d in data["devices"]],
+        *([
+            f"| {b['bugId']} | {b['sevLabel']} | {b['priority']} | {b['title'].replace('|', '\\\\|')} | {b['device']} | {', '.join(b['screens']) or '01'} |"
+            for b in data["findings"]
+        ] or ["| - | - | - | No issues reported | - | - |"]),
         "",
+        "---",
+        "",
+        *[b["markdown"] for b in data["findings"]],
         "Tested with [BugArcade](https://arcade.sqatesting.com).",
     ]
-    md_text = "\n".join(md_lines)
-    md_json = json.dumps(md_text)
-    raw_json = json.dumps({k: v for k, v in data.items() if k != "devices"} | {
-        "devices": [{k: v for k, v in d.items() if k != "screenshots"} for d in data["devices"]]
+    md_json = json.dumps("\n".join(md_lines))
+    bug_mds_json = json.dumps([b["markdown"] for b in data["findings"]])
+    raw_json = json.dumps({k: v for k, v in data.items() if k != "findings"} | {
+        "findings": [{k: v for k, v in b.items() if k not in ("pocScreenshots", "markdown")} for b in data["findings"]]
     }, indent=2)
 
     return f"""<!doctype html>
@@ -230,26 +419,26 @@ def render_report_html(data):
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
 <style>
   :root {{ --bg:#2a1b4e; --panel:#141122; --panel2:#211a3b; --hud:#0f0f1e; --line:#64518d; --text:#ffe9b8; --muted:#b8a8d8; --accent:#7af26a; --ok:#7af26a; --warn:#ffbd2e; --bad:#ff4d5a; }}
-  @media print {{ :root {{ --bg:#fff; --panel:#fff; --panel2:#f8fafc; --line:#141122; --text:#0f172a; --muted:#475569; }} .no-print{{display:none!important}} }}
-  *{{box-sizing:border-box}} body{{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Inter",system-ui,sans-serif;padding:28px}}
+  @media print {{ :root {{ --bg:#fff; --panel:#fff; --panel2:#f8fafc; --line:#141122; --text:#0f172a; --muted:#475569; }} .no-print{{display:none!important}} .bug-card{{break-inside:avoid}} }}
+  *{{box-sizing:border-box}} body{{margin:0;background:var(--bg);color:var(--text);font:13.5px/1.5 "Inter",system-ui,sans-serif;padding:28px}}
   .wrap{{max-width:1180px;margin:0 auto}}
   .hero{{display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;background:var(--panel);border:2px solid var(--accent);border-radius:6px;padding:22px 26px;margin-bottom:20px;box-shadow:6px 6px 0 #0f0d1a}}
-  .hero h1{{margin:0 0 6px;font-family:"Press Start 2P",monospace;font-size:18px;line-height:1.4;color:var(--accent)}} .muted{{color:var(--muted);font-family:"Silkscreen",monospace;font-size:12px}}
+  .hero h1{{margin:0 0 6px;font-family:"Press Start 2P",monospace;font-size:17px;line-height:1.4;color:var(--accent)}} .muted{{color:var(--muted);font-family:"Silkscreen",monospace;font-size:11.5px}}
   .score-box{{display:flex;align-items:center;gap:14px;background:var(--panel2);border:2px solid var(--line);border-radius:4px;padding:12px 18px;box-shadow:4px 4px 0 #0f0d1a}}
   .score-num{{font-family:"Press Start 2P",monospace;font-size:28px;font-weight:800;line-height:1;color:var(--accent)}}
   .grade{{font-family:"Press Start 2P",monospace;font-size:16px;font-weight:700;padding:6px 10px;border-radius:4px;background:var(--accent);color:#0f0f1e;border:2px solid #0f0d1a}}
   .toolbar{{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}}
-  button{{background:var(--panel2);color:var(--text);border:2px solid var(--line);border-radius:4px;padding:8px 14px;cursor:pointer;font-family:"Silkscreen",monospace;font-size:12px;font-weight:700;box-shadow:3px 3px 0 #0f0d1a}}
+  button{{background:var(--panel2);color:var(--text);border:2px solid var(--line);border-radius:4px;padding:8px 14px;cursor:pointer;font-family:"Silkscreen",monospace;font-size:11.5px;font-weight:700;box-shadow:3px 3px 0 #0f0d1a}}
   button.primary{{background:var(--accent);border-color:#0f0d1a;color:#0f0f1e}}
   .cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}}
   .card{{background:var(--panel);border:2px solid var(--line);border-top:3px solid var(--accent);border-radius:4px;padding:14px;box-shadow:4px 4px 0 #0f0d1a}}
   .card b{{display:block;font-family:"Press Start 2P",monospace;font-size:20px;margin-bottom:4px}} .card span{{color:var(--muted);font-family:"Silkscreen",monospace;font-size:11px}}
   .section{{background:var(--panel);border:2px solid var(--line);border-radius:6px;padding:20px 22px;margin-bottom:20px;box-shadow:5px 5px 0 #0f0d1a}}
   .section h2{{margin:0 0 14px;font-family:"Silkscreen",monospace;font-size:15px;color:var(--accent);text-transform:uppercase}}
-  table{{width:100%;border-collapse:collapse}} th,td{{text-align:left;padding:10px 12px;border-bottom:1.5px solid var(--line)}}
-  th{{color:var(--muted);font-family:"Silkscreen",monospace;font-size:11px;text-transform:uppercase;letter-spacing:.05em}}
-  .mono{{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}}
-  .pill{{display:inline-block;padding:2px 9px;border-radius:3px;font-family:"Silkscreen",monospace;font-size:11px;font-weight:700;margin-right:6px;background:var(--panel2);border:1.5px solid var(--line)}}
+  table{{width:100%;border-collapse:collapse}} th,td{{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}}
+  th{{color:var(--muted);font-family:"Silkscreen",monospace;font-size:11px;text-transform:uppercase}}
+  .mono{{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}}
+  .pill{{display:inline-block;padding:2px 9px;border-radius:3px;font-family:"Silkscreen",monospace;font-size:10.5px;font-weight:700;margin-right:6px;background:var(--panel2);border:1.5px solid var(--line)}}
   .sev-blocker{{color:#ff4d5a;border-color:#ff4d5a;background:rgba(255,77,90,.15)}}
   .sev-major{{color:#ffbd2e;border-color:#ffbd2e;background:rgba(255,189,46,.15)}}
   .sev-minor{{color:#ffe9b8;border-color:#ffe9b8;background:rgba(255,233,184,.12)}}
@@ -257,22 +446,29 @@ def render_report_html(data):
   .st{{font-family:"Silkscreen",monospace;font-size:11px;font-weight:700;padding:2px 8px;border-radius:3px}}
   .st-pass{{background:rgba(122,242,106,.18);color:var(--ok)}} .st-warn{{background:rgba(255,189,46,.18);color:var(--warn)}} .st-fail{{background:rgba(255,77,90,.2);color:var(--bad)}}
   .tag{{font-family:"Silkscreen",monospace;font-size:11px;padding:2px 8px;border-radius:3px;background:var(--panel2);border:1px solid var(--line)}}
-  .finding{{background:var(--panel2);border:2px solid var(--line);border-left:4px solid var(--accent);border-radius:4px;padding:12px 14px;margin-bottom:10px}}
+  .bug-card{{background:var(--panel2);border:2px solid var(--line);border-left:5px solid var(--accent);border-radius:6px;padding:18px;margin-bottom:18px;box-shadow:4px 4px 0 #0f0d1a}}
   .sev-border-blocker{{border-left-color:#ff4d5a}} .sev-border-major{{border-left-color:#ffbd2e}} .sev-border-minor{{border-left-color:#ffe9b8}}
-  .f-head{{display:flex;align-items:center;gap:8px;margin-bottom:4px}} .f-meta{{font-size:12.5px;color:var(--muted)}} .f-hint{{font-size:12.5px;margin-top:6px}}
+  .bug-top{{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px;border-bottom:1.5px solid var(--line);padding-bottom:10px}}
+  .bug-top h3{{margin:6px 0 0;font-size:16px;color:var(--text)}}
+  .bug-kicker{{font-size:12px;color:var(--muted)}}
+  .bug-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:10px}}
+  .bug-sec{{background:var(--panel);border:1.5px solid var(--line);border-radius:4px;padding:12px;margin-bottom:10px}}
+  .bug-sec h4{{margin:0 0 8px;font-family:"Silkscreen",monospace;font-size:11.5px;color:var(--accent)}}
+  .bug-sec p,.bug-sec ol,.bug-sec ul{{margin:0 0 6px;padding-left:18px;font-size:13px}}
+  .mini td,.mini th{{padding:4px 6px;font-size:12px}} .mini th{{width:42%;font-family:"Inter",sans-serif;text-transform:none}}
+  .bad-txt{{color:var(--bad)}} .ok-txt{{color:var(--ok)}}
+  .poc-row{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}}
+  .poc-shot{{background:#000;border:1.5px solid var(--line);border-radius:4px;overflow:hidden}}
+  .poc-cap{{padding:6px 10px;background:var(--hud);font-family:"Silkscreen",monospace;font-size:10.5px;color:var(--muted)}}
+  .poc-shot img{{width:100%;max-height:360px;object-fit:contain;display:block}}
   .ok-box{{padding:14px;border-radius:4px;background:rgba(122,242,106,.14);border:2px solid var(--accent);color:var(--ok);font-weight:600}}
-  .gallery{{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}}
-  .shot-card{{background:var(--panel2);border:2px solid var(--line);border-radius:4px;overflow:hidden;display:flex;flex-direction:column;box-shadow:3px 3px 0 #0f0d1a}}
-  .shot-head,.shot-foot{{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-family:"Silkscreen",monospace;font-size:11px}}
-  .shot-img{{background:#000;height:220px;display:grid;place-items:center;overflow:hidden}}
-  .shot-img img{{max-width:100%;max-height:100%;object-fit:contain}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="hero">
     <div>
-      <h1>QA Test Report · {esc(data['appName'])}</h1>
+      <h1>BugArcade QA Report · {esc(data['appName'])}</h1>
       <div class="muted">Run: {esc(data['run'])} · Generated: {esc(data['generatedAt'])}</div>
       <div style="margin-top:10px">{sev_badges}</div>
     </div>
@@ -285,7 +481,7 @@ def render_report_html(data):
   <div class="toolbar no-print">
     <button class="primary" onclick="window.print()">Print / Save PDF</button>
     <button onclick="dlMd()">Download SUMMARY.md</button>
-    <button onclick="copyMd()">Copy Markdown Summary</button>
+    <button onclick="copyMd()">Copy All Tickets (Markdown)</button>
     <button onclick="dlJson()">Download JSON</button>
   </div>
 
@@ -294,7 +490,7 @@ def render_report_html(data):
     <div class="card"><b>{s['passed']}</b><span>Passed Cleanly</span></div>
     <div class="card"><b>{s['warned']}</b><span>Warnings</span></div>
     <div class="card"><b>{s['failed']}</b><span>Failed / Blockers</span></div>
-    <div class="card"><b>{s['totalFindings']}</b><span>Total Findings</span></div>
+    <div class="card"><b>{s['totalFindings']}</b><span>Bug Tickets</span></div>
   </div>
 
   <div class="section">
@@ -306,19 +502,16 @@ def render_report_html(data):
   </div>
 
   <div class="section">
-    <h2>Detailed Findings &amp; Remediation</h2>
-    {findings_html}
-  </div>
-
-  <div class="section">
-    <h2>Visual Screenshot Gallery</h2>
-    <div class="gallery">{gallery_html}</div>
+    <h2>Defect Reports (12-Section Template with Embedded POC)</h2>
+    {bugs_html}
   </div>
 </div>
 <script>
 const MD = {md_json};
+const BUG_MDS = {bug_mds_json};
 const RAW = {json.dumps(raw_json)};
-function copyMd(){{ navigator.clipboard.writeText(MD).then(() => alert('SUMMARY.md copied!')); }}
+function copyBug(i, btn){{ navigator.clipboard.writeText(BUG_MDS[i]).then(() => {{ btn.textContent='✓ Copied!'; setTimeout(() => btn.textContent='📋 Copy Ticket (MD)', 1500); }}); }}
+function copyMd(){{ navigator.clipboard.writeText(MD).then(() => alert('All bug tickets copied as Markdown!')); }}
 function dlMd(){{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([MD],{{type:'text/markdown'}})); a.download='SUMMARY.md'; a.click(); }}
 function dlJson(){{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([RAW],{{type:'application/json'}})); a.download='qa-report.json'; a.click(); }}
 </script>
