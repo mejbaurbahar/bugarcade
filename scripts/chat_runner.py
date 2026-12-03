@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 from devices import BY_ID, DEVICES
 import live_test
+import mindsets
 import report
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
@@ -131,15 +132,8 @@ def pick_screens_from_prompt(prompt, fallback_screens=None):
             add_id("iphone-16-pro")
             add_id("galaxy-s24")
 
-    if not screens and fallback_screens:
-        for s in fallback_screens:
-            sid = s["id"] if isinstance(s, dict) else s
-            if sid in BY_ID and sid not in seen_ids:
-                seen_ids.add(sid)
-                screens.append({"id": sid})
-
     if not screens:
-        for did in ("iphone-16-pro", "galaxy-s24", "macbook-air-13", "desktop-fhd"):
+        for did in mindsets.FULL_SUITE_DEVICES:
             add_id(did)
     return screens
 
@@ -275,16 +269,19 @@ def handle_chat(
     model = (hf_model or HF_MODELS[0]["id"]).strip()
 
     # 0. Question about the currently loaded run (no new URL/test requested)
-    low = text.lower()
-    urls = URL_RE.findall(text)
-    wants_run = bool(urls) or any(k in low for k in ("test ", "run ", "check ", "open ", "scroll", "click "))
-    asks_about_current = any(k in low for k in ("what bug", "finding", "summary", "explain", "how to fix", "score")) and not urls and current_run
+    is_add_cmd = bool(re.match(r"^/add\b", text, re.I))
+    clean_text = re.sub(r"^/add\b\s*", "", text, flags=re.I).strip() or text
+    low = clean_text.lower()
+    urls = URL_RE.findall(clean_text)
+    is_full_test = is_add_cmd or any(k in low for k in ("test fully", "full test", "full qa", "all scenario", "all device", "mindset", "hacker", "developer"))
+    wants_run = bool(urls) or is_full_test or any(k in low for k in ("test ", "run ", "check ", "open ", "scroll", "click "))
+    asks_about_current = any(k in low for k in ("what bug", "finding", "summary", "explain", "how to fix", "score")) and not urls and not is_full_test and current_run
     if asks_about_current:
         rdata = report.build_report_data(current_run)
         s = rdata["summary"]
         issues = "\n".join(f"• [{f['severity'].upper()}] {f['title']} ({f['device']}) — Fix: {f['hint']}" for f in rdata["findings"][:6])
         telemetry = f"Current Run: {rdata['appName']}\nScore: {rdata['score']}/100 ({rdata['grade']})\nFindings:\n{issues or 'None'}"
-        ai_note, _ = call_ai(text, prov, model, token, telemetry)
+        ai_note, _ = call_ai(clean_text, prov, model, token, telemetry)
         reply = f"Current Run ({rdata['appName']}): {rdata['score']}/100 ({rdata['grade']}) · {s['devices']} devices · {s['totalFindings']} findings.\n" + (issues or "No issues detected!")
         if ai_note:
             reply += f"\n\n🤖 {prov.title()} ({model}):\n{ai_note}"
@@ -292,12 +289,20 @@ def handle_chat(
 
     target_url = urls[0] if urls else (selected_url.strip() if selected_url and URL_RE.match(selected_url.strip()) and wants_run else "")
 
-    # 1. Website / URL testing (with optional multi-step actions: click, scroll, type)
+    # 1. Website / URL testing (with optional multi-step actions + multi-mindset full suite)
     if target_url and not (app_path and any(k in low for k in ("apk", "ipa", "android app", "ios app", "uploaded"))):
-        chosen_screens = pick_screens_from_prompt(text, fallback_screens=screens)
-        actions = pick_actions_from_prompt(text)
+        chosen_screens = pick_screens_from_prompt(clean_text, fallback_screens=screens)
+        actions = pick_actions_from_prompt(clean_text)
+        if is_full_test:
+            # Assign all 4 mindsets (User, QA Tester, Hacker, Developer) across separate devices/screens
+            chosen_screens = [
+                {**s, "mindset": mindsets.MINDSETS[i % len(mindsets.MINDSETS)]}
+                for i, s in enumerate(chosen_screens)
+            ]
+            if not actions:
+                actions = [{"type": "scroll", "target": "down"}]
         run_theme = "light" if "light" in low else ("dark" if "dark" in low else theme)
-        run_locale = pick_locale_from_prompt(text)
+        run_locale = pick_locale_from_prompt(clean_text)
         run_dir = live_test.run_screen_test(
             target_url,
             chosen_screens,

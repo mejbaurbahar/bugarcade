@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "web"))
 
 import a11y  # noqa: E402
 from devices import BY_ID, DEVICES  # noqa: E402
+import mindsets  # noqa: E402
 from page_js import ELEMENTS_JS  # noqa: E402
 
 
@@ -27,7 +28,7 @@ def slug(text):
     return re.sub(r"[^a-z0-9_-]+", "-", text.lower()).strip("-") or "screen"
 
 
-def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None):
+def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None, mindset=None):
     png_path = pdir / f"{nn}.png"
     page.screenshot(path=str(png_path), scale="css", timeout=30000)
     state = page.evaluate(ELEMENTS_JS)
@@ -68,6 +69,9 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None)
         issues.append({"title": msg[:160], "severity": "major", "screens": [nn]})
     for msg in http_errors[:5]:
         issues.append({"title": msg[:160], "severity": "minor", "screens": [nn]})
+    if mindset:
+        with contextlib.suppress(Exception):
+            issues.extend(mindsets.audit_page(page, mindset, nn))
     errors.clear()
     http_errors.clear()
     return issues
@@ -100,8 +104,11 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
                 form = item.get("form") or preset.get("form") or ("desktop" if w >= 900 and w > h else "mobile")
                 brand = item.get("brand") or preset.get("brand") or ""
                 base_name = item.get("label") or preset.get("name") or f"{form.title()} {w}×{h}"
+                m_role = item.get("mindset")
                 label = f"{brand} {base_name}".strip() if brand and brand.lower() not in base_name.lower() else base_name
-                pid = slug(item.get("id") or f"{form}-{w}x{h}")
+                if m_role:
+                    label = f"{mindsets.MINDSET_LABELS.get(m_role, m_role)} · {label}"
+                pid = slug((f"{m_role}-" if m_role else "") + (item.get("id") or f"{form}-{w}x{h}"))
                 if (run_dir / pid).exists():
                     pid = f"{pid}-{idx + 1}"
                 pdir = run_dir / pid
@@ -140,7 +147,7 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
                 except Exception as e:
                     load_err = str(e).splitlines()[0][:200]
 
-                issues = _capture_step(page, pdir, "01", url, w, h, errors, http_errors, load_err)
+                issues = _capture_step(page, pdir, "01", url, w, h, errors, http_errors, load_err, mindset=m_role)
                 steps = [{"id": "s1", "action": {"type": "launchApp"}, "evidence": {"screen": "01", "size": [w, h]}}]
 
                 for a_idx, act in enumerate(actions or [], start=2):
@@ -167,7 +174,7 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
                             steps.append({"id": f"s{a_idx}", "action": {"type": "inputText", "target": {"text": target}}, "evidence": {"screen": nn, "size": [w, h]}})
                         else:
                             continue
-                        issues.extend(_capture_step(page, pdir, nn, url, w, h, errors, http_errors))
+                        issues.extend(_capture_step(page, pdir, nn, url, w, h, errors, http_errors, mindset=m_role))
                     except Exception as e:
                         issues.append({"title": f"Action '{atype} {target}' failed: {str(e).splitlines()[0][:120]}", "severity": "major", "screens": [steps[-1]["evidence"]["screen"]]})
 

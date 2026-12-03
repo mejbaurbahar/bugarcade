@@ -48,6 +48,13 @@ class ChatRunnerTests(unittest.TestCase):
         ids = chat_runner.pick_devices_from_prompt("Test https://nerja.ai on iPhone 16 Pro and MacBook Air")
         self.assertEqual(ids, ["macbook-air-13", "iphone-16-pro"])
 
+    def test_default_prompt_uses_full_device_suite(self):
+        ids = chat_runner.pick_devices_from_prompt("Test https://nerja.ai")
+        self.assertEqual(len(ids), 10)
+        self.assertIn("desktop-4k", ids)
+        self.assertIn("ultrawide-34", ids)
+        self.assertIn("galaxy-s24", ids)
+
     def test_actions_and_current_run_qa(self):
         acts = chat_runner.pick_actions_from_prompt('Test https://nerja.ai — click "See how it works" and scroll down')
         self.assertEqual(acts, [{"type": "click", "target": "See how it works"}, {"type": "scroll", "target": "down"}])
