@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BugArcade — AI Testers For Every Screen</title>
+<meta name="description" content="BugArcade runs AI persona testers across 38+ Mobile, Tablet, Laptop, and Desktop devices plus iOS & Android apps — finding every bug before your users do.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #2a1b4e;
+    --hud: #0f0f1e;
+    --panel: #141122;
+    --panel-2: #211a3b;
+    --line: #64518d;
+    --cream: #ffe9b8;
+    --muted: #b8a8d8;
+    --green: #7af26a;
+    --red: #ff4d5a;
+    --gold: #ffbd2e;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--cream);
+    font: 15px/1.6 "Inter", system-ui, sans-serif;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.07) 2px, rgba(0,0,0,.07) 4px),
+      radial-gradient(circle, rgba(255,233,184,.12) 1.5px, transparent 1.5px);
+    background-size: 100% 4px, 24px 24px;
+  }
+  .hud {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--hud); border-bottom: 2px solid var(--line);
+    padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .brand { font-family: "Press Start 2P", monospace; font-size: 14px; color: var(--green); text-decoration: none; letter-spacing: .04em; }
+  .hud-stats { font-family: "Silkscreen", monospace; font-size: 12px; color: var(--cream); display: flex; gap: 20px; }
+  .hud-stats b { color: var(--green); }
+  .nav { display: flex; align-items: center; gap: 18px; font-family: "Silkscreen", monospace; font-size: 12px; }
+  .nav a { color: var(--cream); text-decoration: none; }
+  .nav a:hover { color: var(--green); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+    font-family: "Silkscreen", monospace; font-size: 13px; font-weight: 700;
+    padding: 12px 20px; border: 2px solid #0f0d1a; border-radius: 4px;
+    box-shadow: 4px 4px 0 #0f0d1a; cursor: pointer;
+    transition: transform .1s, box-shadow .1s;
+  }
+  .btn:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #0f0d1a; }
+  .btn-primary { background: var(--green); color: var(--hud); }
+  .btn-ghost { background: var(--panel-2); color: var(--cream); border-color: var(--cream); }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 56px 24px; }
+  .hero { display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: center; min-height: 74vh; }
+  .kicker { font-family: "Silkscreen", monospace; font-size: 13px; color: var(--red); letter-spacing: .08em; margin-bottom: 14px; }
+  h1 {
+    font-family: "Press Start 2P", monospace; font-size: clamp(26px, 4vw, 44px);
+    line-height: 1.25; margin: 0 0 18px; color: var(--cream);
+    text-shadow: 4px 4px 0 #0f0d1a;
+  }
+  h1 span { color: var(--green); display: block; margin-top: 8px; }
+  .lead { font-family: "Silkscreen", monospace; font-size: 13.5px; line-height: 1.7; color: var(--muted); max-width: 560px; margin: 0 0 28px; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 14px; }
+  .cabinet {
+    background: var(--panel); border: 2px solid var(--line); border-radius: 6px;
+    padding: 18px; box-shadow: 8px 8px 0 #0f0d1a;
+  }
+  .cab-top { display: flex; justify-content: space-between; font-family: "Silkscreen", monospace; font-size: 11px; color: var(--green); margin-bottom: 12px; }
+  .cab-screen {
+    background: var(--panel-2); border: 2px solid var(--line); border-radius: 4px;
+    padding: 18px; display: grid; gap: 12px;
+  }
+  .cab-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 4px; font-family: "Silkscreen", monospace; font-size: 12px; }
+  .cab-row b { color: var(--green); }
+  .cab-foot { display: flex; justify-content: space-between; font-family: "Silkscreen", monospace; font-size: 11px; color: var(--muted); margin-top: 12px; }
+  .sec-head { margin-bottom: 24px; }
+  .sec-head small { font-family: "Silkscreen", monospace; color: var(--green); font-size: 12px; display: block; margin-bottom: 6px; }
+  .sec-head h2 { font-family: "Press Start 2P", monospace; font-size: 22px; margin: 0; color: var(--cream); text-shadow: 3px 3px 0 #0f0d1a; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+  .stage {
+    background: var(--panel); border: 2px solid var(--line); border-top: 4px solid var(--green);
+    border-radius: 6px; padding: 20px; box-shadow: 5px 5px 0 #0f0d1a;
+  }
+  .stage .num { font-family: "Press Start 2P", monospace; font-size: 11px; color: var(--gold); margin-bottom: 10px; display: block; }
+  .stage h3 { font-family: "Silkscreen", monospace; font-size: 15px; margin: 0 0 8px; color: var(--cream); }
+  .stage p { margin: 0; font-size: 13.5px; color: var(--muted); }
+  .cmd {
+    background: var(--hud); border: 2px solid var(--green); border-radius: 6px;
+    padding: 18px 20px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+    color: var(--green); overflow-x: auto; box-shadow: 5px 5px 0 #0f0d1a;
+  }
+  footer { border-top: 2px solid var(--line); background: var(--hud); padding: 24px; text-align: center; font-family: "Silkscreen", monospace; font-size: 12px; color: var(--muted); }
+  footer b { color: var(--green); }
+  @media (max-width: 860px) { .hero { grid-template-columns: 1fr; } .hud-stats { display: none; } }
+</style>
+</head>
+<body>
+  <header class="hud">
+    <a class="brand" href="#">BUGARCADE</a>
+    <div class="hud-stats">
+      <span>DEVICES <b>038+</b></span>
+      <span>LEVEL <b>4/4</b></span>
+    </div>
+    <nav class="nav">
+      <a href="#stages">STAGES</a>
+      <a href="#ai">AI API</a>
+      <a class="btn btn-primary" style="padding:7px 12px;font-size:11px" href="/">▶ LAUNCH APP</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <div class="kicker">● WORLD 01 // AUTONOMOUS QA HARNESS</div>
+        <h1>TEST EVERY SCREEN.<span>CATCH EVERY BUG.</span></h1>
+        <p class="lead">AI PERSONA TESTERS FOR WEBSITES (WEB &amp; PHONE VIEW) AND NATIVE APPS (iOS &amp; ANDROID). 38+ REAL DEVICE PROFILES, VISUAL MAPS &amp; EXECUTIVE REPORTS.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/">▶ START TESTING</a>
+          <a class="btn btn-ghost" href="#stages">VIEW STAGES</a>
+        </div>
+      </div>
+
+      <div class="cabinet">
+        <div class="cab-top"><span>● ONLINE / PLAYER 01</span><span>ARCADE.SQATESTING.COM</span></div>
+        <div class="cab-screen">
+          <div class="cab-row"><span>🌐 WEBSITE (WEB VIEW)</span><b>1280px → 4K</b></div>
+          <div class="cab-row"><span>📱 WEBSITE (PHONE VIEW)</span><b>iOS &amp; ANDROID</b></div>
+          <div class="cab-row"><span>📦 MOBILE APP TESTING</span><b>SIM &amp; EMULATOR</b></div>
+          <div class="cab-row"><span>📊 QA HEALTH REPORT</span><b>SCORE + PDF/MD</b></div>
+        </div>
+        <div class="cab-foot"><span>READY_</span><span>PLAYWRIGHT + AI</span></div>
+      </div>
+    </section>
+
+    <section id="stages" style="padding-top:32px">
+      <div class="sec-head">
+        <small>◆ OVERWORLD / SELECT STAGE</small>
+        <h2>CHOOSE YOUR LEVEL.</h2>
+      </div>
+      <div class="grid">
+        <article class="stage">
+          <span class="num">STAGE 01</span>
+          <h3>WEBSITE — WEB VIEW</h3>
+          <p>MacBook Air/Pro, ThinkPad, Dell XPS, iMac 24", 1080p FHD, QHD, 4K UHD &amp; 34" Ultrawide with mouse, hover &amp; wheel scroll.</p>
+        </article>
+        <article class="stage">
+          <span class="num">STAGE 02</span>
+          <h3>WEBSITE — PHONE VIEW</h3>
+          <p>Apple iPhone 16 Pro/SE, Samsung Galaxy S24/Fold, Google Pixel 9/7, OnePlus 12, Xiaomi 14, Nothing Phone (2) &amp; iPad.</p>
+        </article>
+        <article class="stage">
+          <span class="num">STAGE 03</span>
+          <h3>MOBILE APP TESTING</h3>
+          <p>Autonomous AI personas explore Flutter, React Native, Expo, Kotlin &amp; Swift apps on real Android emulators &amp; iOS Simulators.</p>
+        </article>
+        <article class="stage">
+          <span class="num">STAGE 04</span>
+          <h3>BUGARCADE REPORTS</h3>
+          <p>Instant QA Health Score (0–100), Cross-Device Matrix, Console/CSP/HTTP diagnostics, SUMMARY.md &amp; Print-to-PDF reports.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="ai" style="padding-top:48px">
+      <div class="sec-head">
+        <small>◆ PLAYER 02 / ANY AI READY</small>
+        <h2>CLI &amp; HTTP API.</h2>
+      </div>
+      <pre class="cmd">python3 scripts/live_test.py --url https://nerja.ai --devices iphone-16-pro,galaxy-s24,macbook-air-13,desktop-fhd --report</pre>
+    </section>
+  </main>
+
+  <footer>
+    <b>BUGARCADE</b> · HOSTED ON <b>ARCADE.SQATESTING.COM</b> · READY FOR PLAYER 01
+  </footer>
+</body>
+</html>

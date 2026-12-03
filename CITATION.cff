@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+title: "BugArcade"
+message: "If you use BugArcade, please cite it using this metadata."
+type: software
+authors:
+  - name: "Mejbaur Bahar"
+repository-code: "https://github.com/mejbaurbahar/bugarcade"
+url: "https://arcade.sqatesting.com"
+license: MIT

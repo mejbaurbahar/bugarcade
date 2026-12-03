@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BugArcade · Screen & App Map</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"></span>
+    <div class="brand-text">
+      <strong id="app-name">BugArcade</strong>
+      <span class="run" id="run-name"></span>
+    </div>
+  </div>
+  <div class="mode-nav" id="mode-nav">
+    <button id="test-web-btn" class="primary" title="Test a website on Desktop &amp; Laptop screens">🌐 Website (Web View)</button>
+    <button id="test-phone-btn" class="primary" title="Test a website on Mobile &amp; Tablet phone screens">📱 Website (Phone View)</button>
+    <button id="test-app-btn" class="ghost" title="Test an Android or iOS mobile app">📦 App Testing</button>
+  </div>
+  <a id="report-open" class="btn-link" href="api/report.html" target="_blank" rel="noopener" title="Open QA Report (SUMMARY.md / HTML / PDF / JSON)">📊 Report</a>
+  <button id="reset-run" class="ghost" hidden title="Return to the original run">Back to demo</button>
+  <button id="theme-toggle" class="icon" title="Switch light / dark theme" aria-label="Switch theme">☀</button>
+  <button id="help" class="ghost" aria-haspopup="dialog">How to read this map</button>
+  <a class="demo-note" id="demo-note" hidden href="https://arcade.sqatesting.com" target="_blank" rel="noopener">arcade.sqatesting.com</a>
+  <div class="actions">
+    <button id="undo" class="icon" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+    <button id="redo" class="icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+    <span class="status" id="status" aria-live="polite"></span>
+    <button id="save" class="primary" title="Save the checks to trace.json and the comments to trace.notes.json (Ctrl+S)">Save</button>
+  </div>
+</header>
+
+<section class="map" id="map">
+  <div class="map-canvas" id="map-canvas">
+    <div class="map-world" id="map-world"></div>
+    <div class="map-tools">
+      <div class="testers" id="map-testers" role="group" aria-label="Testers: click one to follow its path"></div>
+      <div class="tool-row">
+        <label class="select">Heat map
+          <select id="map-heat" aria-label="Heat map">
+            <option value="taps">Real taps</option>
+            <option value="both">Taps and estimate</option>
+            <option value="estimated">Estimate only</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <label class="select">Device <select id="map-device" aria-label="Show the screens and taps of one device"></select></label>
+        <button id="map-split" title="Show each device as its own separate card on the map">Split by device</button>
+        <button id="map-fit" title="Show the whole map">Fit</button>
+        <button id="map-zoom-in" class="icon" title="Zoom in" aria-label="Zoom in">+</button>
+        <button id="map-zoom-out" class="icon" title="Zoom out" aria-label="Zoom out">−</button>
+      </div>
+    </div>
+    <div class="map-legend" aria-label="Legend">
+      <span><i class="lg-lane"></i>A tester's path</span>
+      <span><i class="lg-dash"></i>Only the robot went there</span>
+      <span><i class="lg-card"></i>No tester reached it</span>
+      <span><i class="lg-heat"></i>Where fingers land</span>
+    </div>
+  </div>
+  <aside class="panel map-side" id="map-side"></aside>
+</section>
+
+<div class="help" id="help-box" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+  <div class="help-card">
+    <h2 id="help-title">How to read this map</h2>
+    <ol>
+      <li><b>Each card is a screen of the app.</b> The same screen in another language, text size or device is one card.</li>
+      <li><b>Each colored line is a tester</b>, an AI persona with its own device (phone, tablet, or desktop), language and goal. Follow it from <i>Launch</i> to see where the tester went. Click a name at the top left to show only its path.</li>
+      <li><b>Gray dashed lines</b> are screens only the robot opened: it taps every button once, with no model, so the map shows every screen, also those no tester found.</li>
+      <li><b>The heat map</b> on a screen shows where fingers landed, or where they are likely to land.</li>
+      <li><b>Click a card</b> to see its screenshots, the findings seen there, and to turn a finding into a check that each replay of the path verifies.</li>
+    </ol>
+    <p class="hint">Each path is a trace that replays with no model: Explore, then Compile, then Replay.</p>
+    <button class="primary" id="help-close">Got it</button>
+  </div>
+</div>
+
+<div class="help" id="test-modal" role="dialog" aria-modal="true" aria-labelledby="test-modal-title" hidden>
+  <div class="help-card test-card">
+    <div class="side-head" style="margin-bottom:10px">
+      <h2 id="test-modal-title">Start a Test</h2>
+      <button class="icon" id="test-close" aria-label="Close">×</button>
+    </div>
+
+    <div class="launcher-tabs" id="launcher-tabs" role="tablist">
+      <button type="button" class="ltab on" data-mode="web">🌐 Website — Web View</button>
+      <button type="button" class="ltab" data-mode="phone">📱 Website — Phone View</button>
+      <button type="button" class="ltab" data-mode="app">📦 App Testing (iOS / Android)</button>
+    </div>
+
+    <div id="web-test-pane">
+      <p class="hint" id="mode-hint" style="margin:8px 0 10px">Test your website across Desktop, Laptop, or Phone screens.</p>
+      <label class="field-label" for="test-url">Website URL</label>
+      <input type="text" id="test-url" placeholder="https://example.com" value="https://example.com">
+
+      <div class="test-filters">
+        <div class="filter-tabs" id="form-tabs" role="tablist">
+          <button type="button" class="ftab on" data-form="all">All</button>
+          <button type="button" class="ftab" data-form="mobile">📱 Mobile</button>
+          <button type="button" class="ftab" data-form="tablet">📲 Tablet</button>
+          <button type="button" class="ftab" data-form="laptop">💻 Laptop</button>
+          <button type="button" class="ftab" data-form="desktop">🖥️ Desktop</button>
+        </div>
+        <input type="text" id="device-search" placeholder="Search brand or device (e.g. Samsung, iPhone, MacBook, 4K)..." style="margin-top:8px">
+      </div>
+
+      <div class="test-section-head">
+        <span id="selected-count">Selected screens</span>
+        <span class="test-quick">
+          <button type="button" class="link" id="test-select-mix">Top Mix</button> ·
+          <button type="button" class="link" id="test-select-all">All Visible</button> ·
+          <button type="button" class="link" id="test-select-none">None</button>
+        </span>
+      </div>
+      <div class="screen-grid" id="screen-grid"></div>
+
+      <div class="row" style="margin-top:10px">
+        <label class="select" style="flex:1">Custom
+          <input type="number" id="custom-w" placeholder="Width (e.g. 1600)" min="280" max="3840">
+          <span>×</span>
+          <input type="number" id="custom-h" placeholder="Height (e.g. 1000)" min="280" max="2400">
+        </label>
+      </div>
+
+      <div class="row" style="margin-top:10px">
+        <label class="select">Theme
+          <select id="test-theme">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+        <label class="select">Locale
+          <input type="text" id="test-locale" value="en-US" style="width:90px">
+        </label>
+        <label class="check-bug" style="margin:0;flex:none">
+          <input type="checkbox" id="test-open-report" checked style="width:auto"> Auto-open Report
+        </label>
+      </div>
+
+      <p class="status error" id="test-error" style="text-align:left;min-height:18px;margin:8px 0 0" hidden></p>
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="fit" id="test-cancel">Cancel</button>
+        <span></span>
+        <button type="button" class="fit primary" id="test-start">Start Test</button>
+      </div>
+    </div>
+
+    <div id="app-test-pane" hidden>
+      <p class="hint" style="margin:8px 0 12px">Run AI persona testers on native &amp; cross-platform mobile apps (Flutter, React Native, Expo, Kotlin, Swift) on Android emulators &amp; iOS Simulators.</p>
+      <div class="row" style="margin-bottom:10px">
+        <div>
+          <label class="field-label" for="app-platform">Platform</label>
+          <select id="app-platform">
+            <option value="both">Android + iOS (Both)</option>
+            <option value="android">Android Only</option>
+            <option value="ios">iOS Only</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="app-brief">Test Mode</label>
+          <select id="app-brief">
+            <option value="AGENT_BRIEF.md">Explore like new users</option>
+            <option value="briefs/improve.md">Improvement report</option>
+            <option value="briefs/reproduce.md">Reproduce a bug</option>
+          </select>
+        </div>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <div>
+          <label class="field-label" for="app-repo">GitHub Repo (optional, blank = demo app)</label>
+          <input type="text" id="app-repo" placeholder="owner/repo">
+        </div>
+        <div>
+          <label class="field-label" for="app-id">App / Bundle ID (optional)</label>
+          <input type="text" id="app-id" placeholder="com.example.app">
+        </div>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <div>
+          <label class="field-label" for="app-android-p">Android Personas</label>
+          <input type="text" id="app-android-p" value="anna,malik">
+        </div>
+        <div>
+          <label class="field-label" for="app-ios-p">iOS Personas</label>
+          <input type="text" id="app-ios-p" value="clara,jonas">
+        </div>
+      </div>
+      <label class="field-label">Generated Command (run in terminal)</label>
+      <pre class="cmd-box" id="app-cmd"></pre>
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="fit" id="app-cancel">Close</button>
+        <span></span>
+        <button type="button" class="fit primary" id="app-copy">Copy Command</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="empty-state" id="loading">Loading the run…</div>
+<script src="app.js"></script>
+</body>
+</html>

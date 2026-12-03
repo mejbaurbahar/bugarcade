@@ -1,0 +1,202 @@
+"""Live multi-screen web tester invoked from the dashboard or CLI by any AI/user.
+
+Launches Playwright for each selected screen profile (Mobile, Tablet, Laptop, Desktop, Custom),
+captures screenshots, DOM interactive elements, accessibility checks, overflow checks, and
+console/network errors, and writes a standard run folder (`runs/live-<timestamp>/`) plus
+`report.html` and `report.json`.
+"""
+import argparse
+import contextlib
+import json
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts" / "web"))
+
+import a11y  # noqa: E402
+from devices import BY_ID, DEVICES  # noqa: E402
+from page_js import ELEMENTS_JS  # noqa: E402
+
+
+def slug(text):
+    return re.sub(r"[^a-z0-9_-]+", "-", text.lower()).strip("-") or "screen"
+
+
+def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None):
+    """Captures one or more screen profiles on `url` and returns the created run Path."""
+    parsed = urlsplit(url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("URL must start with http:// or https://")
+    if not screens:
+        raise ValueError("Select at least one screen to test")
+
+    from playwright.sync_api import sync_playwright
+
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    base_runs = Path(runs_dir) if runs_dir else (ROOT / "runs")
+    run_dir = base_runs / f"live-{ts}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    app_name = parsed.netloc
+    (run_dir / "demo.json").write_text(json.dumps({"name": app_name, "url": url}), encoding="utf-8")
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            for idx, item in enumerate(screens):
+                preset = BY_ID.get(item.get("id", ""), {})
+                w = int(item.get("w") or preset.get("w") or 1440)
+                h = int(item.get("h") or preset.get("h") or 900)
+                form = item.get("form") or preset.get("form") or ("desktop" if w >= 900 and w > h else "mobile")
+                brand = item.get("brand") or preset.get("brand") or ""
+                base_name = item.get("label") or preset.get("name") or f"{form.title()} {w}×{h}"
+                label = f"{brand} {base_name}".strip() if brand and brand.lower() not in base_name.lower() else base_name
+                pid = slug(item.get("id") or f"{form}-{w}x{h}")
+                if (run_dir / pid).exists():
+                    pid = f"{pid}-{idx + 1}"
+                pdir = run_dir / pid
+                pdir.mkdir(parents=True, exist_ok=True)
+
+                has_touch = form in ("mobile", "tablet")
+                is_mobile = form == "mobile"
+                ctx_opts = {
+                    "viewport": {"width": w, "height": h},
+                    "locale": locale or "en-US",
+                    "color_scheme": theme if theme in ("light", "dark") else "dark",
+                    "has_touch": has_touch,
+                    "is_mobile": is_mobile,
+                }
+                if preset.get("emulate") in pw.devices:
+                    dev = dict(pw.devices[preset["emulate"]])
+                    dev.pop("default_browser_type", None)
+                    dev["viewport"] = {"width": w, "height": h}
+                    dev["has_touch"] = has_touch
+                    dev["is_mobile"] = is_mobile
+                    ctx_opts.update(dev)
+
+                context = browser.new_context(**ctx_opts)
+                page = context.new_page()
+                errors, http_errors = [], []
+                page.on("pageerror", lambda e: errors.append(f"Page error: {e}"))
+                page.on("console", lambda m: m.type == "error" and errors.append(f"Console error: {m.text}"))
+                page.on("response", lambda r: r.status >= 400 and http_errors.append(f"HTTP {r.status} on {r.url}"))
+
+                load_err = None
+                try:
+                    page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                    with contextlib.suppress(Exception):
+                        page.wait_for_load_state("networkidle", timeout=4000)
+                    page.wait_for_timeout(500)
+                except Exception as e:
+                    load_err = str(e).splitlines()[0][:200]
+
+                png_path = pdir / "01.png"
+                page.screenshot(path=str(png_path), scale="css", timeout=30000)
+                state = page.evaluate(ELEMENTS_JS)
+                overflow = page.evaluate(
+                    "() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })"
+                )
+                title = (page.title() or app_name)[:80]
+                context.close()
+
+                raw_els = state.get("elements", [])
+                dash_els = []
+                for el in raw_els:
+                    name = (el.get("name") or el.get("value") or "").strip()
+                    if not name:
+                        continue
+                    x1, y1 = int(round(el["x"])), int(round(el["y"]))
+                    x2, y2 = int(round(el["x"] + el["w"])), int(round(el["y"] + el["h"]))
+                    dash_els.append({
+                        "label": name[:120],
+                        "id": "",
+                        "bounds": [x1, y1, x2, y2],
+                        "clickable": el.get("kind") in ("button", "field"),
+                        "selected": False,
+                    })
+
+                (pdir / "01.json").write_text(
+                    json.dumps({"title": title, "url": url, "elements": dash_els}, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+
+                issues = []
+                if load_err:
+                    issues.append({"title": f"Page failed to load cleanly: {load_err}", "severity": "blocker", "screens": ["01"]})
+                if overflow["sw"] > overflow["iw"] + 2:
+                    issues.append({
+                        "title": f"Horizontal overflow detected ({overflow['sw']}px content on {overflow['iw']}px viewport)",
+                        "severity": "major",
+                        "screens": ["01"],
+                    })
+                a11y_line = a11y.web(raw_els, w, h)
+                if a11y_line:
+                    issues.append({"title": a11y_line, "severity": "minor", "screens": ["01"]})
+                for msg in errors[:5]:
+                    issues.append({"title": msg[:160], "severity": "major", "screens": ["01"]})
+                for msg in http_errors[:5]:
+                    issues.append({"title": msg[:160], "severity": "minor", "screens": ["01"]})
+
+                (pdir / "findings.json").write_text(json.dumps({"issues": issues}, ensure_ascii=False), encoding="utf-8")
+
+                trace = {
+                    "schema": "ecr/0.1",
+                    "app": {"id": app_name, "platform": "web"},
+                    "persona": {
+                        "id": label,
+                        "locale": locale or "en-US",
+                        "context": {"device": label, "platform": "web", "form": form, "brand": brand},
+                    },
+                    "steps": [
+                        {
+                            "id": "s1",
+                            "action": {"type": "launchApp"},
+                            "evidence": {"screen": "01", "size": [w, h]},
+                        }
+                    ],
+                }
+                (pdir / "trace.json").write_text(json.dumps(trace, ensure_ascii=False, indent=2), encoding="utf-8")
+        finally:
+            browser.close()
+
+    return run_dir
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Test a URL across Mobile, Tablet, Laptop, and Desktop devices.")
+    parser.add_argument("--url", help="Target http(s) URL to test")
+    parser.add_argument("--devices", default="iphone-15,galaxy-s24,ipad-air-11,macbook-air-13,desktop-fhd",
+                        help="Comma-separated device IDs from scripts/devices.py, or 'all'")
+    parser.add_argument("--theme", default="dark", choices=("dark", "light"))
+    parser.add_argument("--locale", default="en-US")
+    parser.add_argument("--list-devices", action="store_true", help="Print all available device IDs as JSON and exit")
+    parser.add_argument("--report", action="store_true", help="Write report.html and report.json inside the run folder")
+    args = parser.parse_args(argv)
+
+    if args.list_devices:
+        print(json.dumps(DEVICES, indent=2))
+        return 0
+    if not args.url:
+        parser.error("--url is required unless --list-devices is set")
+
+    ids = [d["id"] for d in DEVICES] if args.devices == "all" else [x.strip() for x in args.devices.split(",") if x.strip()]
+    run_dir = run_screen_test(args.url, [{"id": i} for i in ids], theme=args.theme, locale=args.locale)
+    out = {"run": str(run_dir)}
+    if args.report:
+        import dashboard
+        import report
+        run_data = dashboard.load_run([run_dir])
+        rdata = report.build_report_data(run_data, folder_resolver=lambda k: dashboard.locate([run_dir], k))
+        (run_dir / "report.json").write_text(json.dumps(rdata, indent=2), encoding="utf-8")
+        (run_dir / "report.html").write_text(report.render_report_html(rdata), encoding="utf-8")
+        out.update({"score": rdata["score"], "grade": rdata["grade"], "reportHtml": str(run_dir / "report.html")})
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
