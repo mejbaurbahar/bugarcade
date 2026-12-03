@@ -399,6 +399,16 @@ class App:
         self.root = self.roots[0]
         self.ecr = str(Path(ecr).resolve()) if ecr else None
         self.lock = threading.Lock()
+        self.live_status = {"active": False, "devices": []}
+
+    def update_live(self, prog):
+        with self.lock:
+            self.live_status = prog
+            rdir = prog.get("runDir")
+            if rdir and prog.get("completed", 0) >= 1:
+                p = Path(rdir).resolve()
+                self.roots = [p]
+                self.root = p
 
     def folder(self, key):
         """The results dir of a persona, only if it holds a trace and sits inside a run."""
@@ -445,6 +455,9 @@ def make_handler(app):
             if url.path == "/api/devices":
                 import devices
                 return self.send(200, {"devices": devices.DEVICES})
+            if url.path == "/api/live-status":
+                with app.lock:
+                    return self.send(200, app.live_status)
             if url.path == "/api/hf-models":
                 import chat_runner
                 return self.send(200, {"models": chat_runner.HF_MODELS})
@@ -507,18 +520,23 @@ def make_handler(app):
                 import chat_runner
                 with app.lock:
                     current_run = load_run(app.roots)
-                res = chat_runner.handle_chat(
-                    body["prompt"],
-                    app_path=body.get("appPath", ""),
-                    selected_url=body.get("url", ""),
-                    screens=body.get("screens") or [],
-                    theme=body.get("theme", "dark"),
-                    provider=body.get("provider", "huggingface"),
-                    hf_model=body.get("hfModel", ""),
-                    hf_token=body.get("hfToken", ""),
-                    app_loader=load_run,
-                    current_run=current_run,
-                )
+                try:
+                    res = chat_runner.handle_chat(
+                        body["prompt"],
+                        app_path=body.get("appPath", ""),
+                        selected_url=body.get("url", ""),
+                        screens=body.get("screens") or [],
+                        theme=body.get("theme", "dark"),
+                        provider=body.get("provider", "huggingface"),
+                        hf_model=body.get("hfModel", ""),
+                        hf_token=body.get("hfToken", ""),
+                        app_loader=load_run,
+                        current_run=current_run,
+                        on_progress=app.update_live,
+                    )
+                finally:
+                    with app.lock:
+                        app.live_status = {**app.live_status, "active": False}
                 if res.get("runLoaded") and res.get("runDir"):
                     rdir = Path(res["runDir"]).resolve()
                     with app.lock:
@@ -535,11 +553,15 @@ def make_handler(app):
                         body.get("screens") or [],
                         theme=body.get("theme", "dark"),
                         locale=body.get("locale", "en-US"),
+                        on_progress=app.update_live,
                     )
                 except ValueError as e:
                     return self.send(400, {"error": str(e)})
                 except Exception as e:
                     return self.send(500, {"error": f"Test failed: {e}"})
+                finally:
+                    with app.lock:
+                        app.live_status = {**app.live_status, "active": False}
                 with app.lock:
                     app.roots = [run_dir.resolve()]
                     app.root = app.roots[0]

@@ -12,6 +12,8 @@ DEVICES = [
     {"id": "iphone-14-plus", "brand": "Apple", "name": "iPhone 14 Plus", "form": "mobile", "w": 428, "h": 926, "emulate": "iPhone 14 Plus"},
     {"id": "iphone-13-mini", "brand": "Apple", "name": "iPhone 13 mini", "form": "mobile", "w": 375, "h": 812, "emulate": "iPhone 13 mini"},
     {"id": "iphone-se", "brand": "Apple", "name": "iPhone SE (3rd gen)", "form": "mobile", "w": 375, "h": 667, "emulate": "iPhone SE"},
+    {"id": "compact-320", "brand": "Mobile", "name": "Compact Phone (320px)", "form": "mobile", "w": 320, "h": 568, "emulate": "iPhone SE"},
+    {"id": "wearable-280", "brand": "Watch", "name": "Smartwatch WebView (280px)", "form": "mobile", "w": 280, "h": 320, "emulate": "iPhone SE"},
 
     # ---------- MOBILE: SAMSUNG ----------
     {"id": "galaxy-s24-ultra", "brand": "Samsung", "name": "Galaxy S24 Ultra", "form": "mobile", "w": 412, "h": 915, "emulate": "Galaxy S24"},
@@ -19,6 +21,7 @@ DEVICES = [
     {"id": "galaxy-a54", "brand": "Samsung", "name": "Galaxy A54 5G", "form": "mobile", "w": 412, "h": 915, "emulate": "Galaxy S9+"},
     {"id": "galaxy-z-fold5-cover", "brand": "Samsung", "name": "Galaxy Z Fold 5 (Cover)", "form": "mobile", "w": 344, "h": 882, "emulate": "Galaxy S24"},
     {"id": "galaxy-z-fold5-inner", "brand": "Samsung", "name": "Galaxy Z Fold 5 (Unfolded)", "form": "tablet", "w": 674, "h": 841, "emulate": "Galaxy Tab S4"},
+    {"id": "pixel-fold-inner", "brand": "Google", "name": "Pixel Fold (Unfolded)", "form": "tablet", "w": 840, "h": 700, "emulate": "Galaxy Tab S4 landscape"},
 
     # ---------- MOBILE: GOOGLE PIXEL ----------
     {"id": "pixel-9-pro", "brand": "Google", "name": "Pixel 9 Pro", "form": "mobile", "w": 412, "h": 915, "emulate": "Pixel 7"},
@@ -37,6 +40,7 @@ DEVICES = [
     {"id": "ipad-air-11", "brand": "Apple", "name": "iPad Air 11\"", "form": "tablet", "w": 820, "h": 1180, "emulate": "iPad (gen 7)"},
     {"id": "ipad-mini", "brand": "Apple", "name": "iPad mini", "form": "tablet", "w": 744, "h": 1133, "emulate": "iPad Mini"},
     {"id": "galaxy-tab-s9", "brand": "Samsung", "name": "Galaxy Tab S9", "form": "tablet", "w": 800, "h": 1280, "emulate": "Galaxy Tab S4"},
+    {"id": "surface-pro-9", "brand": "Microsoft", "name": "Surface Pro 9", "form": "tablet", "w": 912, "h": 1368, "emulate": "iPad Pro 11"},
     {"id": "pixel-tablet", "brand": "Google", "name": "Pixel Tablet (Landscape)", "form": "tablet", "w": 1280, "h": 800, "emulate": "Galaxy Tab S4 landscape"},
 
     # ---------- LAPTOP ----------
@@ -50,11 +54,15 @@ DEVICES = [
     {"id": "chromebook-1366", "brand": "Google", "name": "Chromebook 14\"", "form": "laptop", "w": 1366, "h": 768, "emulate": "Desktop Chrome"},
 
     # ---------- DESKTOP & MONITORS ----------
+    {"id": "desktop-hd", "brand": "Monitor", "name": "Desktop 720p HD", "form": "desktop", "w": 1280, "h": 720, "emulate": "Desktop Chrome"},
     {"id": "desktop-fhd", "brand": "Monitor", "name": "Desktop 1080p FHD (24\")", "form": "desktop", "w": 1920, "h": 1080, "emulate": "Desktop Chrome"},
     {"id": "desktop-qhd", "brand": "Monitor", "name": "Desktop 1440p QHD (27\")", "form": "desktop", "w": 2560, "h": 1440, "emulate": "Desktop Chrome"},
     {"id": "imac-24", "brand": "Apple", "name": "iMac 24\" (4.5K)", "form": "desktop", "w": 2240, "h": 1260, "emulate": "Desktop Safari"},
     {"id": "desktop-4k", "brand": "Monitor", "name": "Desktop 4K UHD (32\")", "form": "desktop", "w": 3840, "h": 2160, "emulate": "Desktop Chrome"},
     {"id": "ultrawide-34", "brand": "LG", "name": "Ultrawide 34\" (21:9)", "form": "desktop", "w": 3440, "h": 1440, "emulate": "Desktop Chrome"},
+    {"id": "super-ultrawide-49", "brand": "Samsung", "name": "Super Ultrawide 49\" (32:9)", "form": "desktop", "w": 5120, "h": 1440, "emulate": "Desktop Chrome"},
+    {"id": "kiosk-portrait", "brand": "Display", "name": "Kiosk / Vertical Monitor (1080×1920)", "form": "tablet", "w": 1080, "h": 1920, "emulate": "Desktop Chrome"},
+    {"id": "smart-tv-1080p", "brand": "TV", "name": "Smart TV 1080p (16:9)", "form": "desktop", "w": 1920, "h": 1080, "emulate": "Desktop Chrome"},
 ]
 
 BY_ID = {d["id"]: d for d in DEVICES}

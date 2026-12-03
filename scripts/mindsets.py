@@ -7,6 +7,8 @@ Runs four distinct testing mindsets on separate devices/screens so no scenario i
 4. developer - Console/page errors, HTTP 4xx/5xx, DOM bloat, missing viewport/alt, load timing
 """
 
+from devices import DEVICES
+
 MINDSETS = ("user", "tester", "hacker", "developer")
 
 MINDSET_LABELS = {
@@ -16,18 +18,7 @@ MINDSET_LABELS = {
     "developer": "💻 Developer",
 }
 
-FULL_SUITE_DEVICES = [
-    "iphone-16-pro",
-    "galaxy-s24",
-    "pixel-7",
-    "oneplus-12",
-    "ipad-air-11",
-    "macbook-air-13",
-    "thinkpad-14",
-    "desktop-fhd",
-    "desktop-4k",
-    "ultrawide-34",
-]
+FULL_SUITE_DEVICES = [d["id"] for d in DEVICES]
 
 
 def audit_page(page, mindset, nn):

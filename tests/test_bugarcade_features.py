@@ -31,8 +31,8 @@ class DeviceCatalogTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         for d in devices.DEVICES:
             self.assertIn(d["form"], ("mobile", "tablet", "laptop", "desktop"))
-            self.assertGreaterEqual(d["w"], 320)
-            self.assertGreaterEqual(d["h"], 600)
+            self.assertGreaterEqual(d["w"], 280)
+            self.assertGreaterEqual(d["h"], 320)
 
 
 class ChatRunnerTests(unittest.TestCase):
@@ -50,9 +50,11 @@ class ChatRunnerTests(unittest.TestCase):
 
     def test_default_prompt_uses_full_device_suite(self):
         ids = chat_runner.pick_devices_from_prompt("Test https://nerja.ai")
-        self.assertEqual(len(ids), 10)
+        self.assertGreaterEqual(len(ids), 45)
         self.assertIn("desktop-4k", ids)
         self.assertIn("ultrawide-34", ids)
+        self.assertIn("super-ultrawide-49", ids)
+        self.assertIn("compact-320", ids)
         self.assertIn("galaxy-s24", ids)
 
     def test_actions_and_current_run_qa(self):
@@ -70,7 +72,7 @@ class ChatRunnerTests(unittest.TestCase):
         }
         res = chat_runner.handle_chat("What bugs were found?", current_run=fake_run)
         self.assertTrue(res["ok"])
-        self.assertIn("CSP error", res["reply"])
+        self.assertIn("Content Security Policy (CSP)", res["reply"])
 
     def test_apk_prompt_handling(self):
         with tempfile.NamedTemporaryFile(suffix=".apk") as tf:

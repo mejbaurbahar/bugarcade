@@ -1113,6 +1113,72 @@ function wireTestModal() {
     log.append(msg);
     log.scrollTop = log.scrollHeight;
   };
+  let liveTimer = null;
+  let lastCompleted = -1;
+  const renderLiveRunner = (prog) => {
+    const box = $("#live-runner");
+    if (!box) return;
+    if (!prog || (!prog.active && !(prog.devices && prog.devices.length))) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const total = prog.total || (prog.devices ? prog.devices.length : 1);
+    const done = prog.completed || 0;
+    const pct = Math.round((done / Math.max(1, total)) * 100);
+    const statusText = prog.active
+      ? `⚡ Testing ${done}/${total} screens · ${prog.currentStep || "Running..."}`
+      : `✅ Finished ${done}/${total} screens`;
+    const cards = (prog.devices || []).map((d) => {
+      const cls = `live-dev ${d.status}${d.status === "done" && d.issues > 0 ? " has-issues" : ""}`;
+      const badge = d.status === "running" ? "⚡ RUNNING" : (d.status === "done" ? (d.issues > 0 ? `⚠️ ${d.issues}` : "✅ PASS") : "⏳ QUEUED");
+      const btn = h("button", { type: "button", class: cls, title: `${d.label} (${d.w}×${d.h}) — ${d.step}` },
+        h("div", { class: "live-dev-top" }, h("span", {}, d.label), h("span", { class: "live-badge" }, badge)),
+        h("div", { class: "live-dev-sub" }, `${d.w}×${d.h} · ${d.step}`));
+      btn.onclick = () => {
+        if (d.status === "done") {
+          S.mapDevice = d.key;
+          S.mapShot = { key: d.key, nn: d.latestScreen || "01" };
+          setSideTab("inspector");
+          renderMap();
+        }
+      };
+      return btn;
+    });
+    box.replaceChildren(
+      h("div", { class: "live-head" },
+        h("div", { class: "live-title" }, statusText),
+        !prog.active ? h("button", { type: "button", class: "fit", onclick: () => { box.hidden = true; } }, "✕ Close") : null),
+      h("div", { class: "live-bar" }, h("i", { style: `width:${pct}%` })),
+      h("div", { class: "live-grid" }, ...cards),
+    );
+  };
+  const pollLive = async () => {
+    try {
+      const r = await fetch("api/live-status");
+      if (!r.ok) return;
+      const prog = await r.json();
+      if (prog && (prog.active || (prog.devices && prog.devices.length))) {
+        renderLiveRunner(prog);
+        if (typeof prog.completed === "number" && prog.completed > lastCompleted && prog.completed >= 1) {
+          lastCompleted = prog.completed;
+          S.mapSplit = true;
+          await loadRunData();
+        }
+      }
+    } catch (_) {}
+  };
+  const startLivePolling = () => {
+    lastCompleted = 0;
+    if (liveTimer) clearInterval(liveTimer);
+    pollLive();
+    liveTimer = setInterval(pollLive, 700);
+  };
+  const stopLivePolling = async () => {
+    if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+    await pollLive();
+  };
+
   const sendChat = async () => {
     const inp = $("#chat-input");
     const prompt = inp.value.trim();
@@ -1122,6 +1188,7 @@ function wireTestModal() {
     const btn = $("#chat-send");
     btn.disabled = true;
     btn.textContent = "Running…";
+    startLivePolling();
     try {
       const savedAi = (() => { try { return JSON.parse(localStorage.getItem("bugarcade-ai") || "{}"); } catch { return {}; } })();
       const r = await fetch("api/chat", {
@@ -1154,6 +1221,7 @@ function wireTestModal() {
     } catch (_) {
       appendMsg("bot", "Could not reach the dashboard server.");
     } finally {
+      await stopLivePolling();
       btn.disabled = false;
       btn.textContent = "Send ▶";
     }
@@ -1191,6 +1259,8 @@ function wireTestModal() {
     const btn = $("#test-start");
     btn.disabled = true;
     btn.textContent = `Testing ${screens.length} screen${screens.length > 1 ? "s" : ""}…`;
+    modal.hidden = true;
+    startLivePolling();
     try {
       const r = await fetch("api/test-screen", {
         method: "POST",
@@ -1212,6 +1282,7 @@ function wireTestModal() {
       err.textContent = "Dashboard server did not answer.";
       err.hidden = false;
     } finally {
+      await stopLivePolling();
       btn.disabled = false;
       btn.textContent = "Start Test";
     }

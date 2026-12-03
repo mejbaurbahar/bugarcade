@@ -247,6 +247,109 @@ def call_ai(prompt, provider, model, token, context_summary):
     return None, None
 
 
+def _humanize_issue(title, hint=""):
+    """Converts raw technical QA findings into plain-English title, impact, and fix."""
+    raw = str(title or "").strip()
+    low = raw.lower()
+    if "content security policy" in low or "violates the following co" in low or "csp" in low:
+        return (
+            "Third-party script blocked by Content Security Policy (CSP)",
+            "The browser blocked an external script because the site's security policy doesn't allow it.",
+            "Add the script domain to your CSP script-src header, or remove the unused script.",
+        )
+    if "status of 403" in low or "http 403" in low:
+        return (
+            "Server blocked a resource request (HTTP 403 Forbidden)",
+            "An asset or API call was denied access by the server.",
+            "Check file/API permissions, CORS headers, or bot-protection rules.",
+        )
+    if "status of 404" in low or "http 404" in low:
+        return (
+            "Missing page resource (HTTP 404 Not Found)",
+            "A file, image, or endpoint could not be found on the server.",
+            "Fix the broken URL or restore the missing asset.",
+        )
+    if "status of 5" in low or "http 5" in low:
+        return (
+            "Backend server error (HTTP 5xx)",
+            "The server returned an internal error during page load.",
+            "Inspect backend logs and fix the failing endpoint.",
+        )
+    if "touch target" in low:
+        return (
+            "Buttons or links too small for touchscreens (< 24px)",
+            "Users on phones and tablets may struggle to tap small controls accurately.",
+            "Increase clickable padding/size to at least 24×24 px (44×44 px recommended).",
+        )
+    if "horizontal overflow" in low or "overflow" in low:
+        return (
+            "Horizontal layout overflow (sideways scrolling)",
+            "Content extends past the screen edge, causing awkward sideways scrolling.",
+            "Constrain wide elements with max-width: 100% and responsive CSS.",
+        )
+    if "broken image" in low:
+        return (
+            "Broken image(s) failed to load",
+            "One or more images appear broken instead of displaying.",
+            "Verify image paths, CDN availability, and permissions.",
+        )
+    if "noopener" in low or "tabnab" in low:
+        return (
+            "External links missing rel='noopener' security attribute",
+            "Links opening in a new tab without rel='noopener' pose a tabnabbing risk.",
+            "Add rel='noopener noreferrer' to all target='_blank' links.",
+        )
+    clean = re.sub(r"^\[[^\]]+\]\s*", "", raw)
+    if len(clean) > 95:
+        clean = clean[:92].rsplit(" ", 1)[0] + "…"
+    return (clean, "Detected during automated multi-device browser inspection.", hint or "Inspect the attached screenshot in the full report.")
+
+
+def format_chat_summary(rdata, target_url="", actions=None, theme="dark", locale="en-US"):
+    """Formats QA findings into a deduplicated, plain-English summary anyone can understand."""
+    s = rdata["summary"]
+    findings = rdata.get("findings") or []
+    sev_badge = {"blocker": "🚨 Critical", "major": "🔴 High", "minor": "🟡 Medium", "cosmetic": "🔵 Low"}
+    sev_rank = {"blocker": 0, "major": 1, "minor": 2, "cosmetic": 3}
+
+    grouped = {}
+    for f in findings:
+        headline, impact, fix = _humanize_issue(f.get("title", ""), f.get("hint", ""))
+        sev = f.get("severity", "minor")
+        key = (sev, headline)
+        if key not in grouped:
+            grouped[key] = {"sev": sev, "headline": headline, "impact": impact, "fix": fix, "devices": []}
+        dev = f.get("device") or "Screen"
+        if dev not in grouped[key]["devices"]:
+            grouped[key]["devices"].append(dev)
+
+    items = sorted(grouped.values(), key=lambda x: (sev_rank.get(x["sev"], 9), -len(x["devices"])))
+    act_str = f" · Actions: {', '.join(a['type'] + ' ' + a['target'] for a in actions)}" if actions else ""
+    header_target = target_url or rdata.get("appName") or "App"
+    lines = [
+        f"✅ QA Test Complete — {header_target}",
+        f"📊 Health Score: {rdata['score']}/100 (Grade {rdata['grade']}) · {s['devices']} screens tested · {len(items)} unique issue(s) ({s['totalFindings']} total){act_str}",
+        f"🎨 Theme: {theme} · 🌐 Locale: {locale}",
+    ]
+    if not items:
+        lines.append("\n🎉 No issues found! Everything rendered cleanly across all tested screens.")
+    else:
+        lines.append("\n📋 Plain-English Findings:")
+        for idx, it in enumerate(items[:6], start=1):
+            devs = it["devices"]
+            dev_preview = ", ".join(devs[:3]) + (f" (+{len(devs) - 3} more)" if len(devs) > 3 else "")
+            lines.append(
+                f"{idx}. {sev_badge.get(it['sev'], '🟡 Medium')} — {it['headline']}\n"
+                f"   • Affected: {len(devs)} screen(s): {dev_preview}\n"
+                f"   • Why it matters: {it['impact']}\n"
+                f"   • How to fix: {it['fix']}"
+            )
+        if len(items) > 6:
+            lines.append(f"\n…and {len(items) - 6} more issue type(s) in the full report.")
+    lines.append("\n👇 Click '📊 Open Full Report' below for the 12-section bug tickets with screenshots inside each bug.")
+    return "\n".join(lines)
+
+
 def handle_chat(
     prompt,
     app_path="",
@@ -258,6 +361,7 @@ def handle_chat(
     hf_token="",
     app_loader=None,
     current_run=None,
+    on_progress=None,
 ):
     """Processes a user chat prompt, executes tests across matched/custom devices, and enriches with AI."""
     text = (prompt or "").strip()
@@ -282,7 +386,7 @@ def handle_chat(
         issues = "\n".join(f"• [{f['severity'].upper()}] {f['title']} ({f['device']}) — Fix: {f['hint']}" for f in rdata["findings"][:6])
         telemetry = f"Current Run: {rdata['appName']}\nScore: {rdata['score']}/100 ({rdata['grade']})\nFindings:\n{issues or 'None'}"
         ai_note, _ = call_ai(clean_text, prov, model, token, telemetry)
-        reply = f"Current Run ({rdata['appName']}): {rdata['score']}/100 ({rdata['grade']}) · {s['devices']} devices · {s['totalFindings']} findings.\n" + (issues or "No issues detected!")
+        reply = format_chat_summary(rdata, target_url=rdata["appName"], theme=theme)
         if ai_note:
             reply += f"\n\n🤖 {prov.title()} ({model}):\n{ai_note}"
         return {"ok": True, "reply": reply, "runLoaded": False, "reportUrl": "/api/report.html"}
@@ -309,6 +413,7 @@ def handle_chat(
             theme=run_theme,
             locale=run_locale,
             actions=actions,
+            on_progress=on_progress,
         )
         run_data = app_loader([run_dir]) if app_loader else {"run": run_dir.name, "personas": []}
         rdata = report.build_report_data(run_data)
@@ -324,11 +429,7 @@ def handle_chat(
             f"Health Score: {rdata['score']}/100 ({rdata['grade']})\nFindings ({s['totalFindings']}):\n{top_issues or 'None'}"
         )
         ai_note, ai_err = call_ai(text, prov, model, token, telemetry)
-        reply = (
-            f"Tested {target_url} across {s['devices']} screen(s): {dev_names}{act_str}.\n"
-            f"Theme: {run_theme} · Locale: {run_locale} · Health Score: {rdata['score']}/100 ({rdata['grade']}) · Findings: {s['totalFindings']}\n"
-            + (f"\nTop findings:\n{top_issues}" if top_issues else "\nNo issues detected!")
-        )
+        reply = format_chat_summary(rdata, target_url=target_url, actions=actions, theme=run_theme, locale=run_locale)
         if ai_note:
             reply += f"\n\n🤖 {prov.title()} ({model}):\n{ai_note}"
         elif ai_err:

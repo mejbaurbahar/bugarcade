@@ -407,3 +407,32 @@ body:not(.static) .actions, body.edited .actions { display: flex; }
   .demo-note { padding: 4px 10px; }
   #map-zoom-in, #map-zoom-out { display: none; }
 }
+
+/* Live multi-device runner panel */
+.live-runner {
+  position: absolute; top: 12px; left: 12px; right: 12px; z-index: 25;
+  background: rgba(18, 15, 36, 0.94); border: 2px solid var(--accent);
+  border-radius: 6px; padding: 12px 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px); max-height: 52vh; display: flex; flex-direction: column; gap: 10px;
+}
+.live-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.live-title { font-family: "Press Start 2P", monospace; font-size: 10.5px; color: var(--accent); flex: 1; min-width: 220px; }
+.live-step { font-size: 12px; color: var(--lead); }
+.live-bar { height: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
+.live-bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #48d597); transition: width 0.25s ease; }
+.live-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; overflow-y: auto; padding-right: 4px; }
+.live-dev {
+  background: var(--panel-2); border: 1.5px solid var(--line); border-radius: 5px;
+  padding: 8px 10px; font-size: 11.5px; display: flex; flex-direction: column; gap: 4px;
+  cursor: pointer; text-align: left; color: var(--text);
+}
+.live-dev.running { border-color: #ffd166; box-shadow: 0 0 0 1px #ffd166, 0 0 12px rgba(255, 209, 102, 0.3); animation: livePulse 1.2s infinite; }
+.live-dev.done { border-color: #48d597; }
+.live-dev.done.has-issues { border-color: #ff6b6b; }
+.live-dev-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 700; }
+.live-badge { font-family: "Silkscreen", monospace; font-size: 9.5px; padding: 2px 5px; border-radius: 3px; background: var(--panel); }
+.live-dev.running .live-badge { background: rgba(255, 209, 102, 0.2); color: #ffd166; }
+.live-dev.done .live-badge { background: rgba(72, 213, 151, 0.18); color: #48d597; }
+.live-dev.done.has-issues .live-badge { background: rgba(255, 107, 107, 0.2); color: #ff8a8a; }
+.live-dev-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@keyframes livePulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.78; } }

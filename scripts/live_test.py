@@ -77,7 +77,7 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
     return issues
 
 
-def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, actions=None):
+def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, actions=None, on_progress=None):
     """Captures one or more screen profiles on `url` and returns the created run Path."""
     parsed = urlsplit(url.strip())
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -94,25 +94,70 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
     app_name = parsed.netloc
     (run_dir / "demo.json").write_text(json.dumps({"name": app_name, "url": url}), encoding="utf-8")
 
+    # Pre-compute device metadata so live progress UI can display the full queue immediately
+    planned = []
+    used_pids = set()
+    for idx, item in enumerate(screens):
+        preset = BY_ID.get(item.get("id", ""), {})
+        w = int(item.get("w") or preset.get("w") or 1440)
+        h = int(item.get("h") or preset.get("h") or 900)
+        form = item.get("form") or preset.get("form") or ("desktop" if w >= 900 and w > h else "mobile")
+        brand = item.get("brand") or preset.get("brand") or ""
+        base_name = item.get("label") or preset.get("name") or f"{form.title()} {w}×{h}"
+        m_role = item.get("mindset")
+        label = f"{brand} {base_name}".strip() if brand and brand.lower() not in base_name.lower() else base_name
+        if m_role:
+            label = f"{mindsets.MINDSET_LABELS.get(m_role, m_role)} · {label}"
+        pid = slug((f"{m_role}-" if m_role else "") + (item.get("id") or f"{form}-{w}x{h}"))
+        if pid in used_pids:
+            pid = f"{pid}-{idx + 1}"
+        used_pids.add(pid)
+        planned.append({
+            "idx": idx, "pid": pid, "label": label, "w": w, "h": h,
+            "form": form, "brand": brand, "mindset": m_role, "preset": preset,
+            "status": "queued", "step": "Queued", "issues": 0, "latestScreen": "",
+        })
+
+    def emit(current_idx=-1, step_msg="Starting browser..."):
+        if not on_progress:
+            return
+        done_count = sum(1 for p in planned if p["status"] == "done")
+        cur = planned[current_idx] if 0 <= current_idx < len(planned) else None
+        on_progress({
+            "active": True,
+            "url": url,
+            "runDir": str(run_dir),
+            "total": len(planned),
+            "completed": done_count,
+            "currentDevice": cur["label"] if cur else "",
+            "currentKey": cur["pid"] if cur else "",
+            "currentStep": step_msg,
+            "devices": [
+                {
+                    "key": p["pid"], "label": p["label"], "w": p["w"], "h": p["h"],
+                    "form": p["form"], "mindset": p["mindset"] or "",
+                    "status": p["status"], "step": p["step"],
+                    "issues": p["issues"], "latestScreen": p["latestScreen"],
+                }
+                for p in planned
+            ],
+        })
+
+    emit(-1, "Launching Playwright Chromium...")
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         try:
-            for idx, item in enumerate(screens):
-                preset = BY_ID.get(item.get("id", ""), {})
-                w = int(item.get("w") or preset.get("w") or 1440)
-                h = int(item.get("h") or preset.get("h") or 900)
-                form = item.get("form") or preset.get("form") or ("desktop" if w >= 900 and w > h else "mobile")
-                brand = item.get("brand") or preset.get("brand") or ""
-                base_name = item.get("label") or preset.get("name") or f"{form.title()} {w}×{h}"
-                m_role = item.get("mindset")
-                label = f"{brand} {base_name}".strip() if brand and brand.lower() not in base_name.lower() else base_name
-                if m_role:
-                    label = f"{mindsets.MINDSET_LABELS.get(m_role, m_role)} · {label}"
-                pid = slug((f"{m_role}-" if m_role else "") + (item.get("id") or f"{form}-{w}x{h}"))
-                if (run_dir / pid).exists():
-                    pid = f"{pid}-{idx + 1}"
+            for plan in planned:
+                idx = plan["idx"]
+                pid = plan["pid"]
+                label = plan["label"]
+                w, h = plan["w"], plan["h"]
+                form, brand, m_role, preset = plan["form"], plan["brand"], plan["mindset"], plan["preset"]
                 pdir = run_dir / pid
                 pdir.mkdir(parents=True, exist_ok=True)
+                plan["status"] = "running"
+                plan["step"] = f"Opening {url}..."
+                emit(idx, f"Opening {url} on {label}...")
 
                 has_touch = form in ("mobile", "tablet")
                 is_mobile = form == "mobile"
@@ -149,11 +194,17 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
 
                 issues = _capture_step(page, pdir, "01", url, w, h, errors, http_errors, load_err, mindset=m_role)
                 steps = [{"id": "s1", "action": {"type": "launchApp"}, "evidence": {"screen": "01", "size": [w, h]}}]
+                plan["latestScreen"] = "01"
+                plan["issues"] = len(issues)
+                plan["step"] = "Captured initial screen & running audits..."
+                emit(idx, f"Captured screen 01 on {label} ({len(issues)} issue(s))")
 
                 for a_idx, act in enumerate(actions or [], start=2):
                     nn = f"{a_idx:02d}"
                     atype = act.get("type")
                     target = act.get("target") or ""
+                    plan["step"] = f"Running {atype} {target}..."
+                    emit(idx, f"Running {atype} {target} on {label}...")
                     try:
                         if atype == "scroll":
                             dy = round(h * 0.75) * (-1 if target == "up" else 1)
@@ -175,6 +226,8 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
                         else:
                             continue
                         issues.extend(_capture_step(page, pdir, nn, url, w, h, errors, http_errors, mindset=m_role))
+                        plan["latestScreen"] = nn
+                        plan["issues"] = len(issues)
                     except Exception as e:
                         issues.append({"title": f"Action '{atype} {target}' failed: {str(e).splitlines()[0][:120]}", "severity": "major", "screens": [steps[-1]["evidence"]["screen"]]})
 
@@ -192,6 +245,10 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
                     "steps": steps,
                 }
                 (pdir / "trace.json").write_text(json.dumps(trace, ensure_ascii=False, indent=2), encoding="utf-8")
+                plan["status"] = "done"
+                plan["issues"] = len(issues)
+                plan["step"] = f"Done ({len(issues)} issue{'s' if len(issues) != 1 else ''})"
+                emit(idx, f"Completed {label} ({len(issues)} issue(s))")
         finally:
             browser.close()
 
