@@ -34,6 +34,8 @@ body {
 .nav { display: flex; align-items: center; gap: 18px; font-family: "Silkscreen", monospace; font-size: 12px; }
 .nav a { color: var(--cream); text-decoration: none; transition: color .15s; }
 .nav a:hover { color: var(--green); }
+.nav a.btn-primary { color: #0f0f1e; }
+.nav a.btn-primary:hover { color: #0f0f1e; }
 
 /* Right-edge XP / Level Progress Meter */
 .xp-rail {
@@ -183,6 +185,11 @@ h1 span { color: var(--green); display: block; margin-top: 8px; }
 .final-box {
   background: var(--panel); border: 2px solid var(--green); border-radius: 6px; padding: 28px;
   box-shadow: 8px 8px 0 #0f0d1a; display: flex; flex-wrap: wrap; gap: 24px; align-items: center; justify-content: space-between;
+}
+.cmd {
+  background: var(--hud); border: 2px solid var(--green); border-radius: 4px;
+  padding: 14px 16px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+  color: var(--green); overflow-x: auto; box-shadow: 4px 4px 0 #0f0d1a; margin: 14px 0 0;
 }
 footer { border-top: 2px solid var(--line); background: var(--hud); padding: 24px; text-align: center; font-family: "Silkscreen", monospace; font-size: 12px; color: var(--muted); }
 footer b { color: var(--green); }

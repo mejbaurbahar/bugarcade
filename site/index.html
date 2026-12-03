@@ -215,16 +215,19 @@
 
     <!-- LV. 06 FINAL STAGE -->
     <section id="contact" class="reveal">
-      <div class="final-box">
-        <div>
-          <div class="kicker-red" style="margin-bottom:8px">◆ FINAL STAGE // READY TO PLAY</div>
-          <h2 style="font-family:'Press Start 2P',monospace;font-size:20px;margin:0 0 10px;color:var(--cream)">LAUNCH BUGARCADE NOW.</h2>
-          <p class="lead" style="margin:0">Open the interactive screen map, test any website or app, and generate your QA report in seconds.</p>
+      <div class="final-box" style="display:block">
+        <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between">
+          <div>
+            <div class="kicker-red" style="margin-bottom:8px">◆ FINAL STAGE // CLONE &amp; RUN LOCALLY</div>
+            <h2 style="font-family:'Press Start 2P',monospace;font-size:20px;margin:0 0 10px;color:var(--cream)">RUN BUGARCADE ON YOUR MACHINE.</h2>
+            <p class="lead" style="margin:0">The web link opens the interactive demo map. Clone &amp; run locally to execute live Playwright tests across 38+ devices and generate full QA reports.</p>
+          </div>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="/">▶ OPEN DEMO MAP</a>
+            <button type="button" class="btn btn-ghost" onclick="navigator.clipboard.writeText(document.getElementById('clone-cmd').textContent).then(()=>{this.textContent='✓ COPIED!';setTimeout(()=>{this.textContent='COPY CLONE COMMAND'},1500)})">COPY CLONE COMMAND</button>
+          </div>
         </div>
-        <div class="cta-row">
-          <a class="btn btn-primary" href="/">▶ OPEN TESTER APP</a>
-          <a class="btn btn-ghost" href="projects/web-view.html">EXPLORE DOCS</a>
-        </div>
+        <pre class="cmd" id="clone-cmd">git clone https://github.com/mejbaurbahar/bugarcade.git && cd bugarcade && python3 scripts/dashboard.py --demo</pre>
       </div>
     </section>
   </main>
