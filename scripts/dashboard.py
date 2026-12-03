@@ -425,10 +425,19 @@ def make_handler(app):
         def do_GET(self):
             url = urlparse(self.path)
             q = parse_qs(url.query)
-            if url.path in ("/home", "/landing"):
+            if url.path in ("/home", "/landing", "/index.html"):
                 landing = Path(__file__).resolve().parent.parent / "site" / "index.html"
                 if landing.is_file():
                     return self.send(200, landing.read_bytes(), "text/html")
+            if url.path in ("/arcade.css", "/arcade.js"):
+                asset = Path(__file__).resolve().parent.parent / "site" / url.path.lstrip("/")
+                if asset.is_file():
+                    return self.send(200, asset.read_bytes(), "text/css" if url.path.endswith(".css") else "text/javascript")
+            if url.path.startswith("/projects/") and url.path.endswith(".html"):
+                proj = (Path(__file__).resolve().parent.parent / "site" / url.path.lstrip("/")).resolve()
+                site_root = (Path(__file__).resolve().parent.parent / "site" / "projects").resolve()
+                if site_root in proj.parents and proj.is_file():
+                    return self.send(200, proj.read_bytes(), "text/html")
             if url.path in STATIC:
                 name, kind = STATIC[url.path]
                 return self.send(200, (PAGE / name).read_bytes(), kind)

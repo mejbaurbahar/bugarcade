@@ -4,177 +4,234 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BugArcade — AI Testers For Every Screen</title>
-<meta name="description" content="BugArcade runs AI persona testers across 38+ Mobile, Tablet, Laptop, and Desktop devices plus iOS & Android apps — finding every bug before your users do.">
+<meta name="description" content="BugArcade deploys autonomous AI testers across 38+ Mobile, Tablet, Laptop, and Desktop devices plus iOS & Android apps.">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --bg: #2a1b4e;
-    --hud: #0f0f1e;
-    --panel: #141122;
-    --panel-2: #211a3b;
-    --line: #64518d;
-    --cream: #ffe9b8;
-    --muted: #b8a8d8;
-    --green: #7af26a;
-    --red: #ff4d5a;
-    --gold: #ffbd2e;
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0; background: var(--bg); color: var(--cream);
-    font: 15px/1.6 "Inter", system-ui, sans-serif;
-    background-image:
-      repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.07) 2px, rgba(0,0,0,.07) 4px),
-      radial-gradient(circle, rgba(255,233,184,.12) 1.5px, transparent 1.5px);
-    background-size: 100% 4px, 24px 24px;
-  }
-  .hud {
-    position: sticky; top: 0; z-index: 20;
-    background: var(--hud); border-bottom: 2px solid var(--line);
-    padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  }
-  .brand { font-family: "Press Start 2P", monospace; font-size: 14px; color: var(--green); text-decoration: none; letter-spacing: .04em; }
-  .hud-stats { font-family: "Silkscreen", monospace; font-size: 12px; color: var(--cream); display: flex; gap: 20px; }
-  .hud-stats b { color: var(--green); }
-  .nav { display: flex; align-items: center; gap: 18px; font-family: "Silkscreen", monospace; font-size: 12px; }
-  .nav a { color: var(--cream); text-decoration: none; }
-  .nav a:hover { color: var(--green); }
-  .btn {
-    display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
-    font-family: "Silkscreen", monospace; font-size: 13px; font-weight: 700;
-    padding: 12px 20px; border: 2px solid #0f0d1a; border-radius: 4px;
-    box-shadow: 4px 4px 0 #0f0d1a; cursor: pointer;
-    transition: transform .1s, box-shadow .1s;
-  }
-  .btn:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #0f0d1a; }
-  .btn-primary { background: var(--green); color: var(--hud); }
-  .btn-ghost { background: var(--panel-2); color: var(--cream); border-color: var(--cream); }
-  .wrap { max-width: 1140px; margin: 0 auto; padding: 56px 24px; }
-  .hero { display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: center; min-height: 74vh; }
-  .kicker { font-family: "Silkscreen", monospace; font-size: 13px; color: var(--red); letter-spacing: .08em; margin-bottom: 14px; }
-  h1 {
-    font-family: "Press Start 2P", monospace; font-size: clamp(26px, 4vw, 44px);
-    line-height: 1.25; margin: 0 0 18px; color: var(--cream);
-    text-shadow: 4px 4px 0 #0f0d1a;
-  }
-  h1 span { color: var(--green); display: block; margin-top: 8px; }
-  .lead { font-family: "Silkscreen", monospace; font-size: 13.5px; line-height: 1.7; color: var(--muted); max-width: 560px; margin: 0 0 28px; }
-  .cta-row { display: flex; flex-wrap: wrap; gap: 14px; }
-  .cabinet {
-    background: var(--panel); border: 2px solid var(--line); border-radius: 6px;
-    padding: 18px; box-shadow: 8px 8px 0 #0f0d1a;
-  }
-  .cab-top { display: flex; justify-content: space-between; font-family: "Silkscreen", monospace; font-size: 11px; color: var(--green); margin-bottom: 12px; }
-  .cab-screen {
-    background: var(--panel-2); border: 2px solid var(--line); border-radius: 4px;
-    padding: 18px; display: grid; gap: 12px;
-  }
-  .cab-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 4px; font-family: "Silkscreen", monospace; font-size: 12px; }
-  .cab-row b { color: var(--green); }
-  .cab-foot { display: flex; justify-content: space-between; font-family: "Silkscreen", monospace; font-size: 11px; color: var(--muted); margin-top: 12px; }
-  .sec-head { margin-bottom: 24px; }
-  .sec-head small { font-family: "Silkscreen", monospace; color: var(--green); font-size: 12px; display: block; margin-bottom: 6px; }
-  .sec-head h2 { font-family: "Press Start 2P", monospace; font-size: 22px; margin: 0; color: var(--cream); text-shadow: 3px 3px 0 #0f0d1a; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
-  .stage {
-    background: var(--panel); border: 2px solid var(--line); border-top: 4px solid var(--green);
-    border-radius: 6px; padding: 20px; box-shadow: 5px 5px 0 #0f0d1a;
-  }
-  .stage .num { font-family: "Press Start 2P", monospace; font-size: 11px; color: var(--gold); margin-bottom: 10px; display: block; }
-  .stage h3 { font-family: "Silkscreen", monospace; font-size: 15px; margin: 0 0 8px; color: var(--cream); }
-  .stage p { margin: 0; font-size: 13.5px; color: var(--muted); }
-  .cmd {
-    background: var(--hud); border: 2px solid var(--green); border-radius: 6px;
-    padding: 18px 20px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
-    color: var(--green); overflow-x: auto; box-shadow: 5px 5px 0 #0f0d1a;
-  }
-  footer { border-top: 2px solid var(--line); background: var(--hud); padding: 24px; text-align: center; font-family: "Silkscreen", monospace; font-size: 12px; color: var(--muted); }
-  footer b { color: var(--green); }
-  @media (max-width: 860px) { .hero { grid-template-columns: 1fr; } .hud-stats { display: none; } }
-</style>
+<link rel="stylesheet" href="arcade.css">
 </head>
 <body>
   <header class="hud">
-    <a class="brand" href="#">BUGARCADE</a>
+    <a class="brand" href="#hero">BUGARCADE</a>
     <div class="hud-stats">
-      <span>DEVICES <b>038+</b></span>
-      <span>LEVEL <b>4/4</b></span>
+      <span>XP <b id="hud-xp">000000</b></span>
+      <span>LEVEL <b id="hud-lvl">1/6</b></span>
     </div>
     <nav class="nav">
-      <a href="#stages">STAGES</a>
-      <a href="#ai">AI API</a>
+      <a href="#overworld">OVERWORLD</a>
+      <a href="#skills">SKILLS</a>
+      <a href="#projects">SAVE FILES</a>
+      <a href="#services">POWER-UPS</a>
       <a class="btn btn-primary" style="padding:7px 12px;font-size:11px" href="/">▶ LAUNCH APP</a>
     </nav>
   </header>
 
+  <div class="xp-rail" aria-hidden="true">
+    <div class="xp-pip"></div><div class="xp-pip"></div><div class="xp-pip"></div><div class="xp-pip"></div>
+    <div class="xp-pip"></div><div class="xp-pip"></div><div class="xp-pip"></div><div class="xp-pip"></div>
+    <div class="xp-pip"></div><div class="xp-pip"></div><div class="xp-pip"></div><div class="xp-pip"></div>
+  </div>
+
   <main class="wrap">
-    <section class="hero">
+    <!-- LV. 01 SPAWN -->
+    <section class="hero" id="hero">
       <div>
-        <div class="kicker">● WORLD 01 // AUTONOMOUS QA HARNESS</div>
+        <div class="coin-tag pulse">▶ INSERT COIN</div>
         <h1>TEST EVERY SCREEN.<span>CATCH EVERY BUG.</span></h1>
-        <p class="lead">AI PERSONA TESTERS FOR WEBSITES (WEB &amp; PHONE VIEW) AND NATIVE APPS (iOS &amp; ANDROID). 38+ REAL DEVICE PROFILES, VISUAL MAPS &amp; EXECUTIVE REPORTS.</p>
+        <div class="kicker-red">AUTONOMOUS MULTI-DEVICE QA HARNESS</div>
+        <p class="lead">AI PERSONA TESTERS FOR WEBSITES (WEB &amp; PHONE VIEW) AND MOBILE APPS (iOS &amp; ANDROID). 38+ REAL DEVICES, VISUAL MAPS &amp; EXECUTIVE REPORTS.</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="/">▶ START TESTING</a>
-          <a class="btn btn-ghost" href="#stages">VIEW STAGES</a>
+          <a class="btn btn-ghost" href="#projects">VIEW SAVE FILES</a>
         </div>
       </div>
 
       <div class="cabinet">
-        <div class="cab-top"><span>● ONLINE / PLAYER 01</span><span>ARCADE.SQATESTING.COM</span></div>
-        <div class="cab-screen">
-          <div class="cab-row"><span>🌐 WEBSITE (WEB VIEW)</span><b>1280px → 4K</b></div>
-          <div class="cab-row"><span>📱 WEBSITE (PHONE VIEW)</span><b>iOS &amp; ANDROID</b></div>
-          <div class="cab-row"><span>📦 MOBILE APP TESTING</span><b>SIM &amp; EMULATOR</b></div>
-          <div class="cab-row"><span>📊 QA HEALTH REPORT</span><b>SCORE + PDF/MD</b></div>
+        <div class="cab-top"><span>● ONLINE / PLAYER 01</span><span>WORLD 01</span></div>
+        <div class="scene">
+          <div class="scene-stars"></div>
+          <div class="scene-moon"></div>
+          <div class="pixel-bot">
+            <svg width="88" height="88" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="4" y="2" width="8" height="7" fill="#ffe9b8"/>
+              <rect x="5" y="4" width="2" height="2" fill="#0f0f1e"/>
+              <rect x="9" y="4" width="2" height="2" fill="#0f0f1e"/>
+              <rect x="6" y="7" width="4" height="1" fill="#ff4d5a"/>
+              <rect x="7" y="0" width="2" height="2" fill="#7af26a"/>
+              <rect x="3" y="9" width="10" height="5" fill="#7af26a"/>
+              <rect x="5" y="10" width="6" height="3" fill="#0f0f1e"/>
+              <rect x="4" y="14" width="3" height="2" fill="#ffe9b8"/>
+              <rect x="9" y="14" width="3" height="2" fill="#ffe9b8"/>
+            </svg>
+            <div class="badge-id">QA / BOT 01</div>
+          </div>
+          <div class="scene-grid"></div>
         </div>
-        <div class="cab-foot"><span>READY_</span><span>PLAYWRIGHT + AI</span></div>
+        <div class="cab-foot"><span class="blink">READY</span><span>ARCADE.SQATESTING.COM</span></div>
       </div>
     </section>
 
-    <section id="stages" style="padding-top:32px">
+    <!-- LV. 02 OVERWORLD & PLAYER PROFILE -->
+    <section id="overworld" class="reveal">
       <div class="sec-head">
-        <small>◆ OVERWORLD / SELECT STAGE</small>
+        <small>◆ OVERWORLD / SELECT STAGE · 01 — 06</small>
         <h2>CHOOSE YOUR LEVEL.</h2>
       </div>
-      <div class="grid">
-        <article class="stage">
-          <span class="num">STAGE 01</span>
-          <h3>WEBSITE — WEB VIEW</h3>
-          <p>MacBook Air/Pro, ThinkPad, Dell XPS, iMac 24", 1080p FHD, QHD, 4K UHD &amp; 34" Ultrawide with mouse, hover &amp; wheel scroll.</p>
-        </article>
-        <article class="stage">
-          <span class="num">STAGE 02</span>
-          <h3>WEBSITE — PHONE VIEW</h3>
-          <p>Apple iPhone 16 Pro/SE, Samsung Galaxy S24/Fold, Google Pixel 9/7, OnePlus 12, Xiaomi 14, Nothing Phone (2) &amp; iPad.</p>
-        </article>
-        <article class="stage">
-          <span class="num">STAGE 03</span>
-          <h3>MOBILE APP TESTING</h3>
-          <p>Autonomous AI personas explore Flutter, React Native, Expo, Kotlin &amp; Swift apps on real Android emulators &amp; iOS Simulators.</p>
-        </article>
-        <article class="stage">
-          <span class="num">STAGE 04</span>
-          <h3>BUGARCADE REPORTS</h3>
-          <p>Instant QA Health Score (0–100), Cross-Device Matrix, Console/CSP/HTTP diagnostics, SUMMARY.md &amp; Print-to-PDF reports.</p>
-        </article>
+      <div class="overworld" style="margin-bottom:32px">
+        <a class="ov-node" href="#hero"><span>LV. 01 ▶</span><b>SPAWN</b></a>
+        <a class="ov-node" href="#overworld"><span>LV. 02 ◇</span><b>PROFILE</b></a>
+        <a class="ov-node" href="#skills"><span>LV. 03 ◇</span><b>SKILLS</b></a>
+        <a class="ov-node" href="#projects"><span>LV. 04 ◇</span><b>SAVE FILES</b></a>
+        <a class="ov-node" href="#services"><span>LV. 05 ◇</span><b>POWER UPS</b></a>
+        <a class="ov-node" href="#contact"><span>LV. 06 ◇</span><b>FINAL STAGE</b></a>
+      </div>
+
+      <div class="rpg-box">
+        <div class="rpg-bar">
+          <span>PLAYER FILE / 001 · <b style="color:var(--green)">● AVAILABLE</b></span>
+          <span>CLASS / QA HARNESS</span>
+        </div>
+        <div class="rpg-tabs">
+          <button type="button" class="rpg-tab on" data-tab="bio">BIO</button>
+          <button type="button" class="rpg-tab" data-tab="loadout">LOADOUT</button>
+          <button type="button" class="rpg-tab" data-tab="status">STATUS</button>
+        </div>
+        <div class="rpg-body" id="rpg-body">BugArcade deploys autonomous AI personas across 38+ real Mobile, Tablet, Laptop, and Desktop devices plus iOS &amp; Android apps — finding layout breaks, CSP/console errors, and UX blockers before users do.</div>
       </div>
     </section>
 
-    <section id="ai" style="padding-top:48px">
+    <!-- LV. 03 STAT SHEET / SKILL TREE -->
+    <section id="skills" class="reveal">
       <div class="sec-head">
-        <small>◆ PLAYER 02 / ANY AI READY</small>
-        <h2>CLI &amp; HTTP API.</h2>
+        <small>◆ STAT SHEET</small>
+        <h2>THE FULL STACK. MAXED OUT.</h2>
       </div>
-      <pre class="cmd">python3 scripts/live_test.py --url https://nerja.ai --devices iphone-16-pro,galaxy-s24,macbook-air-13,desktop-fhd --report</pre>
+      <div class="skill-grid">
+        <div class="skill-branch">
+          <h3>◆ WEBSITE (WEB VIEW)</h3>
+          <div class="skill-nodes">
+            <button type="button" class="snode on" data-desc="ABILITY / 1080p–4K DESKTOP: Mouse clicks, hover menus, wheel scrolling, and full-width layout inspection.">DESKTOP 4K</button>
+            <button type="button" class="snode" data-desc="ABILITY / MACBOOK &amp; LAPTOP: 1280×800, 1440×900, 1512×982, and 1728×1117 viewport verification.">LAPTOP</button>
+            <button type="button" class="snode" data-desc="ABILITY / ULTRAWIDE: 3440×1440 21:9 container max-width and alignment checks.">ULTRAWIDE</button>
+          </div>
+          <div class="sdesc">ABILITY / 1080p–4K DESKTOP: Mouse clicks, hover menus, wheel scrolling, and full-width layout inspection.</div>
+        </div>
+
+        <div class="skill-branch">
+          <h3>◆ WEBSITE (PHONE VIEW)</h3>
+          <div class="skill-nodes">
+            <button type="button" class="snode on" data-desc="ABILITY / APPLE iOS: iPhone 16 Pro Max, 16 Pro, 15, SE &amp; iPad Pro/Air on WebKit.">iPHONE / iPAD</button>
+            <button type="button" class="snode" data-desc="ABILITY / SAMSUNG &amp; ANDROID: Galaxy S24 Ultra, Z Fold 5, Pixel 9 Pro, OnePlus 12, Xiaomi 14 &amp; Nothing.">GALAXY / PIXEL</button>
+            <button type="button" class="snode" data-desc="ABILITY / TOUCH &amp; A11Y: 24px+ touch target checks, horizontal overflow &amp; unlabeled control detection.">TOUCH A11Y</button>
+          </div>
+          <div class="sdesc">ABILITY / APPLE iOS: iPhone 16 Pro Max, 16 Pro, 15, SE &amp; iPad Pro/Air on WebKit.</div>
+        </div>
+
+        <div class="skill-branch">
+          <h3>◆ MOBILE APP TESTING</h3>
+          <div class="skill-nodes">
+            <button type="button" class="snode on" data-desc="ABILITY / ANDROID EMULATOR: ADB + uiautomator XML + 200% font, RTL Arabic, color-blind filters &amp; flaky networks.">ANDROID</button>
+            <button type="button" class="snode" data-desc="ABILITY / iOS SIMULATOR: AXe + simctl across iPhone &amp; iPad Simulators in 14+ languages.">iOS SIM</button>
+            <button type="button" class="snode" data-desc="ABILITY / REPLAY TRACES: Compile explored paths into deterministic regression checks.">REPLAY</button>
+          </div>
+          <div class="sdesc">ABILITY / ANDROID EMULATOR: ADB + uiautomator XML + 200% font, RTL Arabic, color-blind filters &amp; flaky networks.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LV. 04 SAVE FILES (MULTI-PAGE CASE STUDIES) -->
+    <section id="projects" class="reveal">
+      <div class="sec-head">
+        <small>◆ SAVE FILES / SELECT CARTRIDGE</small>
+        <h2>CHOOSE YOUR MODE.</h2>
+      </div>
+      <div class="rom-grid">
+        <a class="rom" href="projects/web-view.html">
+          <div>
+            <div class="rom-meta"><span>◆ SAVE FILE · ROM 01</span><span>16-BIT</span></div>
+            <h3>WEBSITE WEB VIEW</h3>
+            <p>Test any URL across MacBook, ThinkPad, Dell XPS, iMac 24", 1080p FHD, QHD, 4K &amp; 34" Ultrawide monitors.</p>
+            <div class="rom-tags"><span>CHROME</span><span>SAFARI</span><span>HOVER</span><span>4K</span></div>
+          </div>
+          <span class="rom-play">▶ PLAY CASE STUDY</span>
+        </a>
+
+        <a class="rom" href="projects/phone-view.html">
+          <div>
+            <div class="rom-meta"><span>◆ SAVE FILE · ROM 02</span><span>16-BIT</span></div>
+            <h3>WEBSITE PHONE VIEW</h3>
+            <p>Test mobile &amp; tablet responsiveness across Apple, Samsung, Google Pixel, OnePlus, Xiaomi &amp; Nothing.</p>
+            <div class="rom-tags"><span>WEBKIT</span><span>CHROMIUM</span><span>TOUCH</span><span>RTL</span></div>
+          </div>
+          <span class="rom-play">▶ PLAY CASE STUDY</span>
+        </a>
+
+        <a class="rom" href="projects/app-testing.html">
+          <div>
+            <div class="rom-meta"><span>◆ SAVE FILE · ROM 03</span><span>16-BIT</span></div>
+            <h3>MOBILE APP TESTING</h3>
+            <p>Deploy AI personas on native &amp; cross-platform apps (Flutter, React Native, Expo, Kotlin, Swift).</p>
+            <div class="rom-tags"><span>ANDROID</span><span>iOS</span><span>PERSONAS</span><span>SUMMARY.MD</span></div>
+          </div>
+          <span class="rom-play">▶ PLAY CASE STUDY</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- LV. 05 POWER-UPS -->
+    <section id="services" class="reveal">
+      <div class="sec-head">
+        <small>◆ POWER-UPS</small>
+        <h2>HOW BUGARCADE HELPS.</h2>
+      </div>
+      <div class="power-grid">
+        <div class="power">
+          <small>ITEM / 01</small>
+          <h3>MULTI-SCREEN</h3>
+          <p>Split every device into its own card in its true phone, tablet, laptop, or desktop aspect ratio.</p>
+          <div class="steps">01 / Pick · 02 / Run · 03 / Compare</div>
+        </div>
+        <div class="power">
+          <small>ITEM / 02</small>
+          <h3>BUG HUNTER</h3>
+          <p>Automatically flags CSP/console errors, HTTP 4xx/5xx, horizontal overflow &amp; tiny tap targets.</p>
+          <div class="steps">01 / Detect · 02 / Pin · 03 / Guard</div>
+        </div>
+        <div class="power">
+          <small>ITEM / 03</small>
+          <h3>ANY AI READY</h3>
+          <p>Drive tests via CLI or HTTP REST API from Claude, Gemini, GPT, OpenRouter, or local LLMs.</p>
+          <div class="steps">01 / Call API · 02 / Read JSON · 03 / Fix</div>
+        </div>
+        <div class="power">
+          <small>ITEM / 04</small>
+          <h3>FULL REPORTS</h3>
+          <p>Generates original SUMMARY.md tables plus self-contained HTML/PDF reports with screenshots.</p>
+          <div class="steps">01 / Score · 02 / Export · 03 / Share</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LV. 06 FINAL STAGE -->
+    <section id="contact" class="reveal">
+      <div class="final-box">
+        <div>
+          <div class="kicker-red" style="margin-bottom:8px">◆ FINAL STAGE // READY TO PLAY</div>
+          <h2 style="font-family:'Press Start 2P',monospace;font-size:20px;margin:0 0 10px;color:var(--cream)">LAUNCH BUGARCADE NOW.</h2>
+          <p class="lead" style="margin:0">Open the interactive screen map, test any website or app, and generate your QA report in seconds.</p>
+        </div>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/">▶ OPEN TESTER APP</a>
+          <a class="btn btn-ghost" href="projects/web-view.html">EXPLORE DOCS</a>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer>
-    <b>BUGARCADE</b> · HOSTED ON <b>ARCADE.SQATESTING.COM</b> · READY FOR PLAYER 01
+    <b>BUGARCADE</b> · HOSTED ON <b>ARCADE.SQATESTING.COM</b> · PLAYER 01 READY
   </footer>
+  <script src="arcade.js"></script>
 </body>
 </html>
