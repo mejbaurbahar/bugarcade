@@ -1,9 +1,7 @@
-"""Natural-language AI Chat + Hugging Face Inference runner for BugArcade.
+"""Natural-language AI Chat + Multi-Provider AI Runner (Hugging Face, OpenAI, OpenRouter, Anthropic, Gemini).
 
-Supports:
-- Hugging Face Router API (https://router.huggingface.co/v1/chat/completions) with open-source
-  models from huggingface.co (Qwen2.5-VL, Qwen2.5-72B, Llama-3.3-70B, DeepSeek-R1, Mistral).
-- Local Playwright multi-device execution (38+ devices) & APK/IPA build inspection.
+Parses user prompts for URLs, device brands/categories, custom WxH viewports, themes, and locales,
+runs Playwright multi-device tests automatically, and enriches findings with the user's verified AI key.
 """
 import json
 import os
@@ -19,6 +17,14 @@ import live_test
 import report
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
+DIM_RE = re.compile(r"\b(\d{3,4})\s*[x×]\s*(\d{3,4})\b", re.I)
+LOCALE_RE = re.compile(r"\b([a-z]{2}-[A-Z]{2})\b")
+
+LOCALE_HINTS = {
+    "french": "fr-FR", "spanish": "es-ES", "arabic": "ar-SA", "japanese": "ja-JP",
+    "german": "de-DE", "hindi": "hi-IN", "chinese": "zh-CN", "korean": "ko-KR",
+    "portuguese": "pt-BR", "turkish": "tr-TR", "swedish": "sv-SE", "italian": "it-IT",
+}
 
 HF_MODELS = [
     {"id": "Qwen/Qwen2.5-VL-72B-Instruct", "label": "Qwen2.5-VL-72B-Instruct (Vision + UI QA)"},
@@ -29,83 +35,203 @@ HF_MODELS = [
 ]
 
 
-def pick_devices_from_prompt(prompt, fallback_screens=None):
-    """Selects matching device IDs from natural language, or falls back to the user's setup screens."""
+def pick_locale_from_prompt(prompt, default="en-US"):
+    m = LOCALE_RE.search(prompt)
+    if m:
+        return m.group(1)
     low = prompt.lower()
-    chosen = []
+    for word, loc in LOCALE_HINTS.items():
+        if word in low:
+            return loc
+    return default
+
+
+def pick_screens_from_prompt(prompt, fallback_screens=None):
+    """Resolves device IDs and any custom WxH viewports from natural language."""
+    low = prompt.lower()
+    screens = []
+    seen_ids = set()
+
+    def add_id(did):
+        if did in BY_ID and did not in seen_ids:
+            seen_ids.add(did)
+            screens.append({"id": did})
+
+    # 1. Custom WxH viewports in prompt (e.g. 1600x900)
+    for mw, mh in DIM_RE.findall(prompt):
+        w, h = int(mw), int(mh)
+        if 280 <= w <= 3840 and 280 <= h <= 2400:
+            cid = f"custom-{w}x{h}"
+            if cid not in seen_ids:
+                seen_ids.add(cid)
+                form = "desktop" if w >= 900 and w > h else ("tablet" if min(w, h) >= 600 else "mobile")
+                screens.append({"id": cid, "w": w, "h": h, "form": form, "label": f"Custom ({w}×{h})"})
+
+    # 2. Group / brand / category requests ("all samsung", "all laptop", "all devices", etc.)
+    if "all" in low:
+        for brand in ("apple", "samsung", "google", "oneplus", "xiaomi", "nothing", "lenovo", "dell", "microsoft", "lg"):
+            if brand in low:
+                for d in DEVICES:
+                    if d["brand"].lower() == brand:
+                        add_id(d["id"])
+        for form in ("mobile", "tablet", "laptop", "desktop"):
+            if form in low or (form == "mobile" and "phone" in low):
+                for d in DEVICES:
+                    if d["form"] == form:
+                        add_id(d["id"])
+        if not screens and any(k in low for k in ("device", "screen", "everything")):
+            for d in DEVICES[:8]:
+                add_id(d["id"])
+
+    # 3. Specific device names / IDs (longest first)
     for d in sorted(DEVICES, key=lambda x: len(x["name"]), reverse=True):
         base = re.sub(r'\s*\([^)]*\)|\s*\d+"', '', d["name"]).lower().strip()
         if d["id"] in low or d["name"].lower() in low or (len(base) >= 5 and base in low):
-            if not any(d["id"] in c for c in chosen):
-                chosen.append(d["id"])
-    if not chosen:
-        if "all" in low and ("device" in low or "screen" in low):
-            return ["iphone-16-pro", "galaxy-s24", "ipad-air-11", "macbook-air-13", "desktop-fhd"]
+            if not any(d["id"] in cid for cid in seen_ids):
+                add_id(d["id"])
+
+    # 4. General keywords
+    if not screens:
         if any(k in low for k in ("iphone", "ios")):
-            chosen.append("iphone-16-pro")
+            add_id("iphone-16-pro")
         if any(k in low for k in ("samsung", "galaxy", "android")):
-            chosen.append("galaxy-s24")
+            add_id("galaxy-s24")
         if "pixel" in low:
-            chosen.append("pixel-7")
+            add_id("pixel-7")
         if any(k in low for k in ("ipad", "tablet")):
-            chosen.append("ipad-air-11")
+            add_id("ipad-air-11")
         if any(k in low for k in ("macbook", "laptop")):
-            chosen.append("macbook-air-13")
+            add_id("macbook-air-13")
         if any(k in low for k in ("desktop", "pc", "monitor", "1080", "web view")):
-            chosen.append("desktop-fhd")
+            add_id("desktop-fhd")
         if "4k" in low:
-            chosen.append("desktop-4k")
+            add_id("desktop-4k")
         if "ultrawide" in low:
-            chosen.append("ultrawide-34")
-        if any(k in low for k in ("phone", "mobile")) and not any(k in chosen for k in ("iphone-16-pro", "galaxy-s24", "pixel-7")):
-            chosen.extend(["iphone-16-pro", "galaxy-s24"])
-    if not chosen and fallback_screens:
-        return [s["id"] if isinstance(s, dict) else s for s in fallback_screens if (s["id"] if isinstance(s, dict) else s) in BY_ID]
-    if not chosen:
-        chosen = ["iphone-16-pro", "galaxy-s24", "macbook-air-13", "desktop-fhd"]
-    seen, out = set(), []
-    for cid in chosen:
-        if cid in BY_ID and cid not in seen:
-            seen.add(cid)
-            out.append(cid)
-    return out
+            add_id("ultrawide-34")
+        if any(k in low for k in ("phone", "mobile")) and not any(x["id"] in ("iphone-16-pro", "galaxy-s24", "pixel-7") for x in screens):
+            add_id("iphone-16-pro")
+            add_id("galaxy-s24")
+
+    if not screens and fallback_screens:
+        for s in fallback_screens:
+            sid = s["id"] if isinstance(s, dict) else s
+            if sid in BY_ID and sid not in seen_ids:
+                seen_ids.add(sid)
+                screens.append({"id": sid})
+
+    if not screens:
+        for did in ("iphone-16-pro", "galaxy-s24", "macbook-air-13", "desktop-fhd"):
+            add_id(did)
+    return screens
 
 
-def call_huggingface(prompt, model, token, context_summary):
-    """Calls Hugging Face's OpenAI-compatible inference router for QA analysis."""
-    if not token or not model:
-        return None, None
-    payload = {
-        "model": model,
-        "messages": [
-            {
-                "role": "system",
-                "content": (
-                    "You are BugArcade AI, a senior QA engineer. Given the user's test prompt and the real "
-                    "browser/device test results below, give a concise, actionable QA analysis (3-5 bullet points) "
-                    "highlighting critical bugs, layout/accessibility risks, and exact fixes."
-                ),
-            },
-            {"role": "user", "content": f"User prompt: {prompt}\n\nTest telemetry:\n{context_summary}"},
-        ],
-        "max_tokens": 450,
-        "temperature": 0.3,
+def pick_devices_from_prompt(prompt, fallback_screens=None):
+    return [s["id"] for s in pick_screens_from_prompt(prompt, fallback_screens=fallback_screens)]
+
+
+def verify_api_key(provider, api_key):
+    """Verifies an API key against Hugging Face, OpenAI, OpenRouter, Anthropic, or Gemini."""
+    key = (api_key or "").strip()
+    prov = (provider or "huggingface").lower().strip()
+    if not key:
+        return {"ok": False, "error": "API key is required"}
+
+    checks = {
+        "huggingface": ("https://huggingface.co/api/whoami-v2", {"Authorization": f"Bearer {key}"}),
+        "openai": ("https://api.openai.com/v1/models", {"Authorization": f"Bearer {key}"}),
+        "openrouter": ("https://openrouter.ai/api/v1/auth/key", {"Authorization": f"Bearer {key}"}),
+        "anthropic": ("https://api.anthropic.com/v1/models", {"x-api-key": key, "anthropic-version": "2023-06-01"}),
+        "gemini": (f"https://generativelanguage.googleapis.com/v1beta/models?key={key}", {}),
     }
-    req = Request(
-        "https://router.huggingface.co/v1/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
-        method="POST",
-    )
+    if prov not in checks:
+        return {"ok": False, "error": f"Unknown provider: {prov}"}
+
+    url, headers = checks[prov]
+    req = Request(url, headers={**headers, "User-Agent": "BugArcade/1.0"})
     try:
-        with urlopen(req, timeout=25) as r:
-            data = json.loads(r.read().decode("utf-8"))
-        text = (((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
-        return text, None
+        with urlopen(req, timeout=12) as r:
+            body = json.loads(r.read().decode("utf-8"))
+        who = body.get("name") or body.get("fullname") or prov.title()
+        return {"ok": True, "provider": prov, "label": f"Verified ({who})"}
     except HTTPError as e:
-        return None, f"Hugging Face API HTTP {e.code}"
+        if e.code in (401, 403):
+            return {"ok": False, "error": f"Invalid or unauthorized {prov} key (HTTP {e.code})"}
+        return {"ok": False, "error": f"{prov} returned HTTP {e.code}"}
     except (URLError, OSError, ValueError) as e:
-        return None, f"Hugging Face error: {e}"
+        return {"ok": False, "error": f"Verification failed: {e}"}
+
+
+def call_ai(prompt, provider, model, token, context_summary):
+    """Calls the configured AI provider (Hugging Face, OpenAI, OpenRouter, Anthropic, or Gemini)."""
+    if not token:
+        return None, None
+    prov = (provider or "huggingface").lower().strip()
+    sys_msg = (
+        "You are BugArcade AI, a senior QA engineer. Given the user's test prompt and the real "
+        "browser/device test results below, give a concise, actionable QA analysis (3-5 bullet points) "
+        "highlighting critical bugs, layout/accessibility risks, and exact fixes."
+    )
+    user_msg = f"User prompt: {prompt}\n\nTest telemetry:\n{context_summary}"
+
+    try:
+        if prov in ("huggingface", "openai", "openrouter"):
+            endpoints = {
+                "huggingface": "https://router.huggingface.co/v1/chat/completions",
+                "openai": "https://api.openai.com/v1/chat/completions",
+                "openrouter": "https://openrouter.ai/api/v1/chat/completions",
+            }
+            payload = {
+                "model": model or ("Qwen/Qwen2.5-VL-72B-Instruct" if prov == "huggingface" else "gpt-4o-mini"),
+                "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}],
+                "max_tokens": 450,
+                "temperature": 0.3,
+            }
+            req = Request(
+                endpoints[prov],
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+                method="POST",
+            )
+            with urlopen(req, timeout=25) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            return (((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip(), None
+
+        if prov == "anthropic":
+            payload = {
+                "model": model or "claude-3-5-sonnet-latest",
+                "max_tokens": 450,
+                "system": sys_msg,
+                "messages": [{"role": "user", "content": user_msg}],
+            }
+            req = Request(
+                "https://api.anthropic.com/v1/messages",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json", "x-api-key": token, "anthropic-version": "2023-06-01"},
+                method="POST",
+            )
+            with urlopen(req, timeout=25) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            parts = [c.get("text", "") for c in data.get("content", []) if c.get("type") == "text"]
+            return "\n".join(parts).strip(), None
+
+        if prov == "gemini":
+            gmodel = model or "gemini-2.0-flash"
+            payload = {"contents": [{"parts": [{"text": f"{sys_msg}\n\n{user_msg}"}]}]}
+            req = Request(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{gmodel}:generateContent?key={token}",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen(req, timeout=25) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+            return "\n".join(p.get("text", "") for p in parts).strip(), None
+    except HTTPError as e:
+        return None, f"{prov} API HTTP {e.code}"
+    except (URLError, OSError, ValueError) as e:
+        return None, f"{prov} error: {e}"
+    return None, None
 
 
 def handle_chat(
@@ -114,16 +240,18 @@ def handle_chat(
     selected_url="",
     screens=None,
     theme="dark",
+    provider="huggingface",
     hf_model="",
     hf_token="",
     app_loader=None,
 ):
-    """Processes a user chat prompt, executes tests, and optionally enriches with Hugging Face AI."""
+    """Processes a user chat prompt, executes tests across matched/custom devices, and enriches with AI."""
     text = (prompt or "").strip()
     if not text:
         return {"ok": False, "reply": "Type a prompt, e.g. 'Test https://nerja.ai on iPhone and Desktop'."}
 
     token = (hf_token or os.environ.get("HF_TOKEN") or "").strip()
+    prov = (provider or "huggingface").strip().lower()
     model = (hf_model or HF_MODELS[0]["id"]).strip()
 
     urls = URL_RE.findall(text)
@@ -131,13 +259,14 @@ def handle_chat(
 
     # 1. Website / URL testing
     if target_url and not (app_path and any(k in text.lower() for k in ("apk", "ipa", "android app", "ios app", "uploaded"))):
-        dev_ids = pick_devices_from_prompt(text, fallback_screens=screens)
+        chosen_screens = pick_screens_from_prompt(text, fallback_screens=screens)
         run_theme = "light" if "light" in text.lower() else ("dark" if "dark" in text.lower() else theme)
+        run_locale = pick_locale_from_prompt(text)
         run_dir = live_test.run_screen_test(
             target_url,
-            [{"id": i} for i in dev_ids],
+            chosen_screens,
             theme=run_theme,
-            locale="en-US",
+            locale=run_locale,
         )
         run_data = app_loader([run_dir]) if app_loader else {"run": run_dir.name, "personas": []}
         rdata = report.build_report_data(run_data)
@@ -145,20 +274,20 @@ def handle_chat(
         (run_dir / "report.html").write_text(report.render_report_html(rdata), encoding="utf-8")
 
         s = rdata["summary"]
-        dev_names = ", ".join(BY_ID[i]["name"] for i in dev_ids)
+        dev_names = ", ".join(s_item.get("label") or BY_ID[s_item["id"]]["name"] for s_item in chosen_screens)
         top_issues = "\n".join(f"• [{f['severity'].upper()}] {f['title']} ({f['device']})" for f in rdata["findings"][:6])
         telemetry = (
-            f"URL: {target_url}\nDevices ({s['devices']}): {dev_names}\n"
+            f"URL: {target_url}\nDevices ({s['devices']}): {dev_names}\nTheme: {run_theme} · Locale: {run_locale}\n"
             f"Health Score: {rdata['score']}/100 ({rdata['grade']})\nFindings ({s['totalFindings']}):\n{top_issues or 'None'}"
         )
-        ai_note, ai_err = call_huggingface(text, model, token, telemetry)
+        ai_note, ai_err = call_ai(text, prov, model, token, telemetry)
         reply = (
-            f"Tested {target_url} across {s['devices']} devices ({dev_names}).\n"
-            f"Health Score: {rdata['score']}/100 ({rdata['grade']}) · Findings: {s['totalFindings']}\n"
+            f"Tested {target_url} across {s['devices']} screen(s): {dev_names}.\n"
+            f"Theme: {run_theme} · Locale: {run_locale} · Health Score: {rdata['score']}/100 ({rdata['grade']}) · Findings: {s['totalFindings']}\n"
             + (f"\nTop findings:\n{top_issues}" if top_issues else "\nNo issues detected!")
         )
         if ai_note:
-            reply += f"\n\n🤖 Hugging Face ({model}):\n{ai_note}"
+            reply += f"\n\n🤖 {prov.title()} ({model}):\n{ai_note}"
         elif ai_err:
             reply += f"\n\n({ai_err} — showing local Playwright results)"
         return {
@@ -166,6 +295,10 @@ def handle_chat(
             "reply": reply,
             "runDir": str(run_dir),
             "runLoaded": True,
+            "appliedUrl": target_url,
+            "appliedScreens": chosen_screens,
+            "appliedTheme": run_theme,
+            "appliedLocale": run_locale,
             "score": rdata["score"],
             "grade": rdata["grade"],
             "reportUrl": "/api/report.html",
@@ -188,30 +321,26 @@ def handle_chat(
                     devices_out = f"Connected ADB devices: {len(lines)} ({', '.join(l.split()[0] for l in lines)})"
             except Exception:
                 pass
-        telemetry = (
-            f"App path: {resolved_app or 'none'}\n"
-            f"Exists: {exists} ({size_kb} KB)\n"
-            f"ADB: {devices_out}\n"
-        )
-        ai_note, _ = call_huggingface(text, model, token, telemetry)
+        telemetry = f"App path: {resolved_app or 'none'}\nExists: {exists} ({size_kb} KB)\nADB: {devices_out}\n"
+        ai_note, _ = call_ai(text, prov, model, token, telemetry)
         reply = (
             f"App Target: {resolved_app or '(not uploaded yet)'}\n"
             f"Status: {'Ready on disk (' + str(size_kb) + ' KB)' if exists else 'Not found locally'}\n"
             f"Emulator: {devices_out}"
         )
         if ai_note:
-            reply += f"\n\n🤖 Hugging Face ({model}) Test Plan:\n{ai_note}"
+            reply += f"\n\n🤖 {prov.title()} ({model}) Test Plan:\n{ai_note}"
         return {"ok": True, "reply": reply, "runLoaded": False}
 
-    # 3. General QA / Hugging Face conversation
-    ai_note, _ = call_huggingface(text, model, token, f"Active URL: {selected_url or 'none'} · Model: {model}")
+    # 3. General QA / AI conversation
+    ai_note, _ = call_ai(text, prov, model, token, f"Active URL: {selected_url or 'none'} · Provider: {prov} · Model: {model}")
     return {
         "ok": True,
         "reply": ai_note or (
-            "Setup is ready! Type a prompt like:\n"
-            "• \"Test https://nerja.ai on iPhone 16 Pro and MacBook Air\"\n"
-            "• \"Run full check on my setup\"\n"
-            "• Or upload an .apk / .ipa in Start a Test → App Testing and ask me to test it."
+            "Setup is ready! Try prompts like:\n"
+            "• \"Test https://nerja.ai on all samsung and 1600x900 in light mode\"\n"
+            "• \"Test https://arcade.sqatesting.com on iphone and macbook in french\"\n"
+            "• Or upload an .apk / .ipa in App Testing and ask me to check it."
         ),
         "runLoaded": False,
     }

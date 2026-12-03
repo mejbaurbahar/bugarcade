@@ -494,6 +494,12 @@ def make_handler(app):
                 raw = base64.b64decode(body["data"].split(",", 1)[-1])
                 dest.write_bytes(raw)
                 return self.send(200, {"ok": True, "path": str(dest), "name": safe_name, "size": len(raw)})
+            if url.path == "/api/verify-key":
+                if not isinstance(body, dict) or not body.get("apiKey"):
+                    return self.send(400, {"error": "apiKey is required"})
+                import chat_runner
+                res = chat_runner.verify_api_key(body.get("provider", "huggingface"), body["apiKey"])
+                return self.send(200 if res.get("ok") else 400, res)
             if url.path == "/api/chat":
                 if not isinstance(body, dict) or not body.get("prompt"):
                     return self.send(400, {"error": "prompt is required"})
@@ -504,6 +510,7 @@ def make_handler(app):
                     selected_url=body.get("url", ""),
                     screens=body.get("screens") or [],
                     theme=body.get("theme", "dark"),
+                    provider=body.get("provider", "huggingface"),
                     hf_model=body.get("hfModel", ""),
                     hf_token=body.get("hfToken", ""),
                     app_loader=load_run,

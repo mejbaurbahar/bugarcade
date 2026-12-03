@@ -695,11 +695,52 @@ function introPanel(map) {
       h("span", {}, h("b", {}, "Mobile App Testing (iOS / Android)"), h("small", {}, "Upload .apk/.ipa or select app path & run AI personas"))),
     h("button", { class: "qmode", onclick: () => window._openChat?.() }, h("span", { style: "font-size:20px" }, "💬"),
       h("span", {}, h("b", {}, "AI Tester Chat (Run by Prompt)"), h("small", {}, "Type any URL or device request and run tests automatically")))) : null;
+  const savedAi = (() => { try { return JSON.parse(localStorage.getItem("bugarcade-ai") || "{}"); } catch { return {}; } })();
+  const aiDefaults = {
+    huggingface: "Qwen/Qwen2.5-VL-72B-Instruct",
+    openai: "gpt-4o-mini",
+    openrouter: "openai/gpt-4o-mini",
+    anthropic: "claude-3-5-sonnet-latest",
+    gemini: "gemini-2.0-flash",
+  };
+  const aiBox = !S.data.static ? (() => {
+    const prov = h("select", { id: "insp-ai-prov" },
+      ...[["huggingface", "Hugging Face"], ["openai", "OpenAI"], ["openrouter", "OpenRouter"], ["anthropic", "Anthropic"], ["gemini", "Gemini"]].map(([v, l]) =>
+        h("option", { value: v, selected: (savedAi.provider || "huggingface") === v }, l)));
+    const mod = h("input", { type: "text", id: "insp-ai-model", placeholder: "Model ID", value: savedAi.model || aiDefaults[savedAi.provider || "huggingface"] });
+    const keyInp = h("input", { type: "password", id: "insp-ai-key", placeholder: "Paste API key...", value: savedAi.key || "" });
+    const badge = h("span", { class: "badge", id: "insp-ai-badge" }, savedAi.verified ? "✓ Verified" : "Optional");
+    prov.onchange = () => { mod.value = aiDefaults[prov.value] || ""; badge.textContent = "Unverified"; };
+    const verifyBtn = h("button", { type: "button", class: "fit primary", onclick: async () => {
+      const k = keyInp.value.trim();
+      if (!k) { badge.textContent = "Enter key"; return; }
+      badge.textContent = "Checking…";
+      try {
+        const r = await fetch("api/verify-key", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Dashboard": "1" },
+          body: JSON.stringify({ provider: prov.value, apiKey: k }),
+        });
+        const res = await r.json();
+        if (res.ok) {
+          badge.textContent = `✓ ${res.label || "Verified"}`;
+          try { localStorage.setItem("bugarcade-ai", JSON.stringify({ provider: prov.value, model: mod.value.trim(), key: k, verified: true })); } catch (_) {}
+        } else {
+          badge.textContent = res.error || "Invalid key";
+        }
+      } catch (_) { badge.textContent = "Server error"; }
+    } }, "Verify & Save");
+    return h("div", { class: "box" },
+      h("h3", {}, "🔑 AI Provider & Key", badge),
+      h("div", { class: "row", style: "margin-bottom:6px" }, prov, mod),
+      h("div", { class: "row" }, keyInp, verifyBtn));
+  })() : null;
   return [
     h("h2", { class: "intro-title" }, appName()),
     h("p", { class: "lead" }, robot ? `Every screen a robot found by tapping each button once, with no model, and the paths of ${keys.length} AI tester${keys.length === 1 ? "" : "s"} on top.`
       : `The screens ${keys.length} AI tester${keys.length === 1 ? "" : "s"} reached, and the path of each one.`),
     quickStart,
+    aiBox,
     h("div", { class: "stats" }, stat(screens.length, "screens"), stat(keys.length, keys.length === 1 ? "tester" : "testers"),
       robot ? stat(unreached, "reached by no tester") : null, stat(findings, findings === 1 ? "finding" : "findings")),
     keys.length ? h("div", { class: "box" }, h("h3", {}, "Testers"), h("ul", { class: "list" }, ...keys.map((k) => {
@@ -1064,6 +1105,7 @@ function wireTestModal() {
     btn.disabled = true;
     btn.textContent = "Running…";
     try {
+      const savedAi = (() => { try { return JSON.parse(localStorage.getItem("bugarcade-ai") || "{}"); } catch { return {}; } })();
       const r = await fetch("api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Dashboard": "1" },
@@ -1073,12 +1115,20 @@ function wireTestModal() {
           url: $("#test-url")?.value.trim() || "",
           screens: [...selected].map((id) => ({ id })),
           theme: $("#test-theme")?.value || "dark",
-          hfModel: $("#hf-model")?.value || "",
-          hfToken: $("#hf-token")?.value.trim() || "",
+          provider: savedAi.provider || "huggingface",
+          hfModel: savedAi.model || $("#hf-model")?.value || "",
+          hfToken: savedAi.key || $("#hf-token")?.value.trim() || "",
         }),
       });
       const res = await r.json();
       appendMsg("bot", res.reply || res.error || "Done.", res.reportUrl);
+      if (res.appliedUrl && $("#test-url")) $("#test-url").value = res.appliedUrl;
+      if (res.appliedTheme && $("#test-theme")) $("#test-theme").value = res.appliedTheme;
+      if (res.appliedLocale && $("#test-locale")) $("#test-locale").value = res.appliedLocale;
+      if (Array.isArray(res.appliedScreens) && res.appliedScreens.length) {
+        selected = new Set(res.appliedScreens.map((s) => s.id).filter((id) => catalog.some((c) => c.id === id) || !catalog.length));
+        updateSetupPill();
+      }
       if (res.runLoaded) {
         S.mapSplit = true;
         await loadRunData();
@@ -1156,8 +1206,8 @@ async function loadRunData() {
   S.mapSel = null; S.mapPath = null; S.mapDevice = null; S.mapShot = null; S.picking = null;
   S.traces = {}; S.savedTraces = {}; S.notes = {}; S.saved = {}; S.undo = []; S.redo = [];
   $("#run-name").textContent = S.data.run;
-  $("#app-name").textContent = `App map · ${appName()}`;
-  document.title = `App map · ${S.data.run}`;
+  $("#app-name").textContent = `BugArcade · ${appName()}`;
+  document.title = `BugArcade · ${S.data.run}`;
   const resetBtn = $("#reset-run");
   if (resetBtn) resetBtn.hidden = !S.data.canReset;
   render();
@@ -1208,7 +1258,7 @@ async function start() {
   }
   if (!S.data.personas.length) { $("#loading").textContent = "No trace.json in this run."; return; }
   $("#run-name").textContent = S.data.run;
-  $("#app-name").textContent = `App map · ${appName()}`;
+  $("#app-name").textContent = `BugArcade · ${appName()}`;
   try { if (!localStorage.getItem("mapHelpSeen")) { $("#help-box").hidden = false; localStorage.setItem("mapHelpSeen", "1"); } } catch (_) { /* private window: no first-visit help */ }
   if (S.data.static) {
     document.body.classList.add("static");
@@ -1219,7 +1269,7 @@ async function start() {
   }
   const forms = new Set(personaKeys().map(deviceFormFactor));
   if (forms.size > 1) S.mapSplit = true;
-  document.title = `App map · ${S.data.run}`;
+  document.title = `BugArcade · ${S.data.run}`;
   wire();
   render();
   $("#loading").hidden = true;
