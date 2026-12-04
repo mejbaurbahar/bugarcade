@@ -405,8 +405,9 @@ def render_report_html(data):
             <div class="bug-sec">
               <h4>8. Root Cause Analysis</h4>
               <ul class="pre">
+                <li><b>Rule / Verification:</b> {esc(b['ruleId'])} · {esc(b['verificationStatus'])} ({int(round(float(b.get('confidence', 0.95)) * 100))}% confidence)</li>
                 <li><b>Root cause:</b> Pending Developer Investigation</li>
-                <li><b>Affected component:</b> {esc(b['module'])}</li>
+                <li><b>Affected component:</b> {esc(b['module'])} (<code>{esc(b['selector'])}</code>)</li>
                 <li><b>Evidence:</b> POC Screenshot (Screen {esc(', '.join(b['screens']))}) &amp; Telemetry</li>
               </ul>
             </div>

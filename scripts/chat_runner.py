@@ -90,7 +90,7 @@ def pick_screens_from_prompt(prompt, fallback_screens=None):
 
     # 2. Group / brand / category requests ("all samsung", "all laptop", "all devices", etc.)
     if "all" in low:
-        for brand in ("apple", "samsung", "google", "oneplus", "xiaomi", "nothing", "lenovo", "dell", "microsoft", "lg"):
+        for brand in ("apple", "samsung", "google", "oneplus", "xiaomi", "nothing", "realme", "motorola", "sony", "oppo", "vivo", "huawei", "infinix", "lenovo", "dell", "microsoft", "lg", "monitor"):
             if brand in low:
                 for d in DEVICES:
                     if d["brand"].lower() == brand:
@@ -100,9 +100,6 @@ def pick_screens_from_prompt(prompt, fallback_screens=None):
                 for d in DEVICES:
                     if d["form"] == form:
                         add_id(d["id"])
-        if not screens and any(k in low for k in ("device", "screen", "everything")):
-            for d in DEVICES[:8]:
-                add_id(d["id"])
 
     # 3. Specific device names / IDs (longest first)
     for d in sorted(DEVICES, key=lambda x: len(x["name"]), reverse=True):
@@ -129,6 +126,19 @@ def pick_screens_from_prompt(prompt, fallback_screens=None):
             add_id("desktop-4k")
         if "ultrawide" in low:
             add_id("ultrawide-34")
+        if "chromeos" in low or "chromebook" in low:
+            add_id("chromebook-1366")
+            add_id("chromeos-large")
+        if "fold" in low:
+            add_id("galaxy-z-fold5-cover")
+            add_id("galaxy-z-fold5-inner")
+        if "320" in low or "compact" in low:
+            add_id("compact-320")
+        if "macos" in low or "mac " in low:
+            add_id("macbook-air-13")
+            add_id("macbook-retina-1600")
+        if "windows" in low:
+            add_id("desktop-fhd")
         if any(k in low for k in ("phone", "mobile")) and not any(x["id"] in ("iphone-16-pro", "galaxy-s24", "pixel-7") for x in screens):
             add_id("iphone-16-pro")
             add_id("galaxy-s24")
