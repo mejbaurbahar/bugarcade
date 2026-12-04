@@ -22,6 +22,7 @@ import a11y  # noqa: E402
 from devices import BY_ID, DEVICES  # noqa: E402
 import mindsets  # noqa: E402
 from page_js import ELEMENTS_JS  # noqa: E402
+import security_guard  # noqa: E402
 import visual_diff  # noqa: E402
 
 
@@ -62,9 +63,10 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
     issues = []
     if load_err:
         issues.append({"title": f"Page failed to load cleanly: {load_err}", "severity": "blocker", "screens": [nn], "ruleId": "NET-LOAD-01", "selector": "document", "confidence": 1.0, "verificationStatus": "Confirmed"})
-    if not overflow["clipped"] and overflow["sw"] > overflow["iw"] + 2:
+    if not overflow["clipped"] and max(overflow["sw"], overflow["iw"]) > w + 2:
+        actual_w = max(overflow["sw"], overflow["iw"])
         issues.append({
-            "title": f"Horizontal overflow detected ({overflow['sw']}px content on {overflow['iw']}px viewport)",
+            "title": f"Horizontal overflow detected ({actual_w}px content on {w}px viewport)",
             "severity": "major",
             "screens": [nn],
             "ruleId": "LAYOUT-OVERFLOW-01",
@@ -76,7 +78,7 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
     if a11y_line:
         issues.append({"title": a11y_line, "severity": "minor", "screens": [nn], "ruleId": "A11Y-TOUCH-01", "selector": "button, a", "confidence": 0.95, "verificationStatus": "Confirmed"})
     with contextlib.suppress(Exception):
-        vdiff = visual_diff.compare_or_save_baseline(url, pdir.name, nn, png_path)
+        vdiff = visual_diff.compare_or_save_baseline(url, pdir.name, nn, png_path, load_err=load_err)
         if vdiff.get("regression"):
             issues.append({
                 "title": f"[Visual Regression] {vdiff['diffPct']}% pixel change vs baseline on {pdir.name}",
@@ -116,11 +118,10 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
     return issues
 
 
-def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, actions=None, on_progress=None, browser="chromium", explore=False):
+def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, actions=None, on_progress=None, browser="chromium", explore=False, allow_local=None):
     """Captures one or more screen profiles on `url` and returns the created run Path."""
-    parsed = urlsplit(url.strip())
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError("URL must start with http:// or https://")
+    url = security_guard.validate_target_url(url, allow_local=allow_local)
+    parsed = urlsplit(url)
     if not screens:
         raise ValueError("Select at least one screen to test")
 
@@ -132,6 +133,8 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
     run_dir.mkdir(parents=True, exist_ok=True)
     app_name = parsed.netloc
     (run_dir / "demo.json").write_text(json.dumps({"name": app_name, "url": url}), encoding="utf-8")
+    manifest = {"url": url, "status": "running", "startedAt": ts, "browser": browser, "devices": len(screens)}
+    (run_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
     # Pre-compute device metadata so live progress UI can display the full queue immediately
     planned = []
@@ -366,7 +369,15 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
                 plan["issues"] = len(issues)
                 plan["step"] = f"Done ({len(issues)} issue{'s' if len(issues) != 1 else ''})"
                 emit(idx, f"Completed {label} ({len(issues)} issue(s))")
+            manifest["status"] = "completed"
+        except Exception as exc:
+            manifest["status"] = "crashed"
+            manifest["error"] = repr(exc)
+            raise
         finally:
+            manifest["finishedAt"] = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+            with contextlib.suppress(Exception):
+                (run_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
             for b in browsers.values():
                 with contextlib.suppress(Exception):
                     b.close()
