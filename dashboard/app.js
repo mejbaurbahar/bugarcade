@@ -1041,6 +1041,13 @@ function wireTestModal() {
   const openModal = async (mode = "web") => {
     modal.hidden = false;
     $("#test-error").hidden = true;
+    activeOs = "all";
+    activeBrand = "all";
+    query = "";
+    if ($("#os-filter")) $("#os-filter").value = "all";
+    if ($("#os-version")) $("#os-version").hidden = true;
+    if ($("#brand-filter")) $("#brand-filter").value = "all";
+    if ($("#device-search")) $("#device-search").value = "";
     await ensureCatalog();
     setMode(mode);
     if (mode !== "app") $("#test-url").focus();
@@ -1152,6 +1159,17 @@ function wireTestModal() {
   }
   if ($("#setup-done-web")) $("#setup-done-web").onclick = finishSetupToChat;
   if ($("#setup-done-app")) $("#setup-done-app").onclick = finishSetupToChat;
+  if ($("#app-start-ai")) {
+    $("#app-start-ai").onclick = () => {
+      finishSetupToChat();
+      const ap = $("#app-path")?.value.trim();
+      const plat = $("#app-platform")?.value || "both";
+      if ($("#chat-input")) {
+        $("#chat-input").value = ap ? `Test my uploaded ${plat} app ${ap} fully` : `Test ${plat} mobile app fully`;
+        sendChat();
+      }
+    };
+  }
 
   const openChat = () => { updateSetupPill(); setSideTab("chat"); };
   window._openChat = openChat;

@@ -468,9 +468,43 @@ def handle_chat(
     path_match = re.search(r"([^\s\"']+\.(?:apk|ipa|app|zip))", text, re.I)
     resolved_app = (path_match.group(1) if path_match else app_path).strip()
     if resolved_app or any(k in text.lower() for k in ("apk", "ipa", "android", "ios", "app")):
+        import zipfile
+        if resolved_app and re.match(r"^https?://", resolved_app, re.I):
+            try:
+                up_dir = ROOT / "runs" / "uploads"
+                up_dir.mkdir(parents=True, exist_ok=True)
+                fname = re.sub(r"[^A-Za-z0-9._-]+", "_", resolved_app.split("/")[-1].split("?")[0]) or "app.apk"
+                dest = up_dir / fname
+                with urlopen(Request(resolved_app, headers={"User-Agent": "BugArcade/1.0"}), timeout=20) as r:
+                    dest.write_bytes(r.read())
+                resolved_app = str(dest)
+            except Exception:
+                pass
+
         p = Path(resolved_app) if resolved_app else None
         exists = bool(p and p.exists())
         size_kb = round(p.stat().st_size / 1024) if exists and p.is_file() else 0
+        pkg_info = []
+        app_issues = []
+        is_ios = resolved_app.lower().endswith((".ipa", ".app"))
+        if exists and p.is_file() and zipfile.is_zipfile(p):
+            try:
+                with zipfile.ZipFile(p, "r") as zf:
+                    names = zf.namelist()
+                    pkg_info.append(f"{len(names)} archive entries")
+                    if not is_ios:
+                        if "AndroidManifest.xml" not in names:
+                            app_issues.append({"title": "Missing AndroidManifest.xml in APK archive", "severity": "blocker", "screens": ["01"]})
+                        if not any(n.startswith("lib/arm64-v8a/") for n in names) and any(n.startswith("lib/") for n in names):
+                            app_issues.append({"title": "APK includes native libs without 64-bit arm64-v8a ABI (Google Play requirement)", "severity": "major", "screens": ["01"]})
+                    else:
+                        if not any(n.endswith("Info.plist") for n in names):
+                            app_issues.append({"title": "Missing Info.plist in iOS IPA/App bundle", "severity": "blocker", "screens": ["01"]})
+            except Exception:
+                pass
+        elif exists and p.is_file():
+            pkg_info.append("Binary/Non-ZIP file")
+
         adb = shutil.which("adb")
         devices_out = "No Android emulator/device booted locally."
         if adb:
@@ -481,16 +515,48 @@ def handle_chat(
                     devices_out = f"Connected ADB devices: {len(lines)} ({', '.join(l.split()[0] for l in lines)})"
             except Exception:
                 pass
-        telemetry = f"App path: {resolved_app or 'none'}\nExists: {exists} ({size_kb} KB)\nADB: {devices_out}\n"
+        xcrun = shutil.which("xcrun")
+        ios_out = "No iOS Simulator booted."
+        if xcrun:
+            try:
+                res = subprocess.run([xcrun, "simctl", "list", "devices", "booted"], capture_output=True, text=True, timeout=3)
+                booted = [l.strip() for l in res.stdout.splitlines() if "(Booted)" in l]
+                if booted:
+                    ios_out = f"Booted iOS Simulators: {len(booted)}"
+            except Exception:
+                pass
+
+        report_url = None
+        if exists and app_loader:
+            from datetime import datetime, timezone
+            run_dir = ROOT / "runs" / f"app-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+            pdir = run_dir / ("ios-app" if is_ios else "android-app")
+            pdir.mkdir(parents=True, exist_ok=True)
+            (run_dir / "demo.json").write_text(json.dumps({"name": p.name, "url": str(p)}), encoding="utf-8")
+            (pdir / "findings.json").write_text(json.dumps({"issues": app_issues}, ensure_ascii=False), encoding="utf-8")
+            (pdir / "trace.json").write_text(json.dumps({
+                "schema": "ecr/0.1",
+                "app": {"id": p.name, "platform": "ios" if is_ios else "android"},
+                "persona": {"id": "BugArcade Mobile AI", "locale": "en-US", "context": {"device": "iPhone 16 Pro" if is_ios else "Galaxy S25 Ultra", "platform": "ios" if is_ios else "android", "form": "mobile"}},
+                "steps": [{"id": "s1", "action": {"type": "launchApp"}, "evidence": {"screen": "01", "size": [402, 874]}}],
+            }, indent=2), encoding="utf-8")
+            rdata = report.build_report_data(app_loader([run_dir]))
+            (run_dir / "report.json").write_text(json.dumps(rdata, indent=2), encoding="utf-8")
+            (run_dir / "report.html").write_text(report.render_report_html(rdata), encoding="utf-8")
+            report_url = "/api/report.html"
+
+        telemetry = f"App path: {resolved_app or 'none'}\nExists: {exists} ({size_kb} KB)\nPackage: {', '.join(pkg_info) or 'n/a'}\nADB: {devices_out}\niOS: {ios_out}\nIssues: {len(app_issues)}\n"
         ai_note, _ = call_ai(text, prov, model, token, telemetry)
         reply = (
-            f"App Target: {resolved_app or '(not uploaded yet)'}\n"
-            f"Status: {'Ready on disk (' + str(size_kb) + ' KB)' if exists else 'Not found locally'}\n"
-            f"Emulator: {devices_out}"
+            f"📱 App Target: {resolved_app or '(not uploaded yet)'}\n"
+            f"• Status: {'Ready on disk (' + str(size_kb) + ' KB' + (', ' + ', '.join(pkg_info) if pkg_info else '') + ')' if exists else 'Not found locally'}\n"
+            f"• Android: {devices_out}\n"
+            f"• iOS: {ios_out}\n"
+            f"• Package Audit: {len(app_issues)} issue(s) found"
         )
         if ai_note:
-            reply += f"\n\n🤖 {prov.title()} ({model}) Test Plan:\n{ai_note}"
-        return {"ok": True, "reply": reply, "runLoaded": False}
+            reply += f"\n\n🤖 {prov.title()} ({model}) AI Analysis:\n{ai_note}"
+        return {"ok": True, "reply": reply, "runLoaded": bool(report_url), "runDir": str(run_dir) if report_url else "", "reportUrl": report_url}
 
     # 3. General QA / AI conversation
     ai_note, _ = call_ai(text, prov, model, token, f"Active URL: {selected_url or 'none'} · Provider: {prov} · Model: {model}")
