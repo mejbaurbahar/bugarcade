@@ -21,7 +21,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import chat_runner  # noqa: E402
 import dashboard  # noqa: E402
 import devices  # noqa: E402
+import mindsets  # noqa: E402
 import report  # noqa: E402
+import visual_diff  # noqa: E402
 
 
 class DeviceCatalogTests(unittest.TestCase):
@@ -145,6 +147,43 @@ class DashboardEndpointsTests(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertTrue(Path(res["path"]).exists())
         Path(res["path"]).unlink(missing_ok=True)
+
+
+class VisualRegressionAndSpecTests(unittest.TestCase):
+    def test_visual_diff_baseline_and_regression_detection(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            bdir = td_path / "baselines"
+            shot1 = td_path / "01.png"
+            shot2 = td_path / "01_changed.png"
+            Image.new("RGB", (100, 100), (10, 20, 30)).save(shot1)
+            Image.new("RGB", (100, 100), (240, 10, 10)).save(shot2)
+
+            r1 = visual_diff.compare_or_save_baseline("https://example.com", "iphone-16-pro", "01", shot1, baselines_dir=bdir)
+            self.assertTrue(r1["baselineCreated"])
+            self.assertFalse(r1["regression"])
+
+            r2 = visual_diff.compare_or_save_baseline("https://example.com", "iphone-16-pro", "01", shot1, baselines_dir=bdir)
+            self.assertFalse(r2["regression"])
+            self.assertEqual(r2["diffPct"], 0.0)
+
+            r3 = visual_diff.compare_or_save_baseline("https://example.com", "iphone-16-pro", "01", shot2, baselines_dir=bdir)
+            self.assertTrue(r3["regression"])
+            self.assertGreater(r3["diffPct"], 90.0)
+            self.assertTrue(Path(r3["diffPath"]).exists())
+
+    def test_playwright_spec_generation_and_issue_metadata(self):
+        iss = mindsets._issue("Missing label", "major", "01", "A11Y-LABEL-01", "input")
+        self.assertEqual(iss["ruleId"], "A11Y-LABEL-01")
+        self.assertEqual(iss["verificationStatus"], "Confirmed")
+        spec = report.generate_playwright_spec({
+            "appName": "nerja.ai",
+            "findings": [{"bugId": "BUG-0001", "ruleId": "LAYOUT-OVERFLOW-01", "resolution": "360×780", "targetUrl": "https://nerja.ai"}],
+        })
+        self.assertIn("@playwright/test", spec)
+        self.assertIn("BUG-0001 [LAYOUT-OVERFLOW-01]", spec)
+        self.assertIn("width: 360, height: 780", spec)
 
 
 if __name__ == "__main__":

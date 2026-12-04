@@ -22,6 +22,7 @@ import a11y  # noqa: E402
 from devices import BY_ID, DEVICES  # noqa: E402
 import mindsets  # noqa: E402
 from page_js import ELEMENTS_JS  # noqa: E402
+import visual_diff  # noqa: E402
 
 
 def slug(text):
@@ -74,6 +75,18 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
     a11y_line = a11y.web(raw_els, w, h)
     if a11y_line:
         issues.append({"title": a11y_line, "severity": "minor", "screens": [nn], "ruleId": "A11Y-TOUCH-01", "selector": "button, a", "confidence": 0.95, "verificationStatus": "Confirmed"})
+    with contextlib.suppress(Exception):
+        vdiff = visual_diff.compare_or_save_baseline(url, pdir.name, nn, png_path)
+        if vdiff.get("regression"):
+            issues.append({
+                "title": f"[Visual Regression] {vdiff['diffPct']}% pixel change vs baseline on {pdir.name}",
+                "severity": "major",
+                "screens": [nn],
+                "ruleId": "VIS-DIFF-01",
+                "selector": "viewport",
+                "confidence": 0.92,
+                "verificationStatus": "Confirmed",
+            })
 
     # Deduplicate errors and suppress generic Chromium console duplicates when HTTP status is already recorded
     seen_msgs = set()
@@ -270,9 +283,12 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
                     except Exception as e:
                         issues.append({"title": f"Action '{atype} {target}' failed: {str(e).splitlines()[0][:120]}", "severity": "major", "screens": [steps[-1]["evidence"]["screen"]]})
 
-                # Autonomous multi-screen exploration when explore=True (discover & click up to 2 internal links/CTAs)
+                # State-aware autonomous exploration when explore=True (avoids duplicate DOM states)
                 if explore:
                     try:
+                        def _state_sig():
+                            return page.evaluate("() => location.href + '|' + document.querySelectorAll('*').length + '|' + (document.title || '') + '|' + (document.body?.innerText?.slice(0, 180) || '')")
+                        seen_states = {_state_sig()}
                         candidates = page.evaluate("""() => {
                             const seen = new Set([location.href]);
                             const out = [];
@@ -288,22 +304,43 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
                                 if (u.origin !== location.origin || !/^https?:$/.test(u.protocol)) continue;
                                 if (seen.has(u.href) || u.pathname === location.pathname && u.hash) continue;
                                 seen.add(u.href);
-                                out.push({ text: txt, href: u.href });
+                                out.push({ kind: 'href', text: txt, href: u.href });
                                 if (out.length >= 2) break;
+                            }
+                            if (out.length < 2) {
+                                for (const b of document.querySelectorAll('[role="tab"]:not([aria-selected="true"]), button[aria-expanded="false"]')) {
+                                    const txt = (b.innerText || '').trim().replace(/\\s+/g, ' ');
+                                    if (!txt || txt.length > 36) continue;
+                                    const cs = getComputedStyle(b);
+                                    const r = b.getBoundingClientRect();
+                                    if (cs.display === 'none' || cs.visibility === 'hidden' || r.width < 10 || r.height < 10) continue;
+                                    out.push({ kind: 'state', text: txt });
+                                    if (out.length >= 3) break;
+                                }
                             }
                             return out;
                         }""")
-                        for c_idx, cand in enumerate(candidates or []):
+                        for cand in (candidates or []):
                             nn = f"{len(steps) + 1:02d}"
                             plan["step"] = f"Exploring '{cand['text']}'..."
                             emit(idx, f"Exploring '{cand['text']}' on {label}...")
                             try:
-                                page.goto(cand["href"], wait_until="domcontentloaded", timeout=15000)
-                                with contextlib.suppress(Exception):
-                                    page.wait_for_load_state("networkidle", timeout=2500)
-                                page.wait_for_timeout(350)
+                                if cand.get("kind") == "href":
+                                    page.goto(cand["href"], wait_until="domcontentloaded", timeout=15000)
+                                    with contextlib.suppress(Exception):
+                                        page.wait_for_load_state("networkidle", timeout=2500)
+                                    page.wait_for_timeout(350)
+                                    target_url_step = cand["href"]
+                                else:
+                                    page.get_by_text(cand["text"], exact=False).first.click(timeout=4000)
+                                    page.wait_for_timeout(400)
+                                    target_url_step = page.url or url
+                                sig = _state_sig()
+                                if sig in seen_states:
+                                    continue
+                                seen_states.add(sig)
                                 steps.append({"id": f"s{len(steps) + 1}", "action": {"type": "tapOn", "target": {"text": cand["text"]}}, "evidence": {"screen": nn, "size": [w, h]}})
-                                issues.extend(_capture_step(page, pdir, nn, cand["href"], w, h, errors, http_errors, mindset=m_role))
+                                issues.extend(_capture_step(page, pdir, nn, target_url_step, w, h, errors, http_errors, mindset=m_role))
                                 plan["latestScreen"] = nn
                                 plan["issues"] = len(issues)
                             except Exception:
