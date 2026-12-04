@@ -229,18 +229,31 @@ def call_ai(prompt, provider, model, token, context_summary):
             return "\n".join(parts).strip(), None
 
         if prov == "gemini":
-            gmodel = model or "gemini-2.0-flash"
-            payload = {"contents": [{"parts": [{"text": f"{sys_msg}\n\n{user_msg}"}]}]}
-            req = Request(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{gmodel}:generateContent?key={token}",
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urlopen(req, timeout=25) as r:
-                data = json.loads(r.read().decode("utf-8"))
-            parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
-            return "\n".join(p.get("text", "") for p in parts).strip(), None
+            candidates = [model or "gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-2.5-flash"]
+            tried = []
+            last_err = None
+            for gmodel in candidates:
+                if not gmodel or gmodel in tried:
+                    continue
+                tried.append(gmodel)
+                payload = {"contents": [{"parts": [{"text": f"{sys_msg}\n\n{user_msg}"}]}]}
+                req = Request(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{gmodel}:generateContent?key={token}",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    with urlopen(req, timeout=25) as r:
+                        data = json.loads(r.read().decode("utf-8"))
+                    parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+                    return "\n".join(p.get("text", "") for p in parts).strip(), None
+                except HTTPError as he:
+                    last_err = he
+                    if he.code != 404:
+                        raise
+            if last_err:
+                raise last_err
     except HTTPError as e:
         return None, f"{prov} API HTTP {e.code}"
     except (URLError, OSError, ValueError) as e:
