@@ -17,6 +17,7 @@ import live_test
 import mindsets
 import report
 
+ROOT = Path(__file__).resolve().parent.parent
 URL_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
 DIM_RE = re.compile(r"\b(\d{3,4})\s*[x×]\s*(\d{3,4})\b", re.I)
 LOCALE_RE = re.compile(r"\b([a-z]{2}-[A-Z]{2})\b")
@@ -392,6 +393,11 @@ def handle_chat(
             reply += f"\n\n🤖 {prov.title()} ({model}):\n{ai_note}"
         return {"ok": True, "reply": reply, "runLoaded": False, "reportUrl": "/api/report.html"}
 
+    path_match = re.search(r"([^\s\"']+\.(?:apk|ipa|app|zip))", text, re.I)
+    resolved_app = (path_match.group(1) if path_match else app_path).strip()
+    app_kw = bool(re.search(r"\b(?:apk|ipa|android app|ios app|uploaded|mobile app)\b", low))
+    wants_app = bool(path_match) or (bool(resolved_app) and app_kw and not urls)
+
     current_page_url = ""
     if current_run and not urls and not selected_url:
         for p in (current_run.get("personas") or []):
@@ -403,12 +409,14 @@ def handle_chat(
                 break
 
     target_url = urls[0] if urls else (
-        selected_url.strip() if selected_url and URL_RE.match(selected_url.strip()) and wants_run
-        else (current_page_url if current_page_url and wants_run else "")
+        "" if wants_app else (
+            selected_url.strip() if selected_url and URL_RE.match(selected_url.strip()) and wants_run
+            else (current_page_url if current_page_url and wants_run else "")
+        )
     )
 
     # 1. Website / URL testing (with optional multi-step actions + multi-mindset full suite)
-    if target_url and not (app_path and any(k in low for k in ("apk", "ipa", "android app", "ios app", "uploaded"))):
+    if target_url and not wants_app:
         chosen_screens = pick_screens_from_prompt(clean_text, fallback_screens=screens)
         actions = pick_actions_from_prompt(clean_text)
         if is_full_test:
@@ -465,8 +473,6 @@ def handle_chat(
         }
 
     # 2. Mobile App (.apk / .ipa) testing
-    path_match = re.search(r"([^\s\"']+\.(?:apk|ipa|app|zip))", text, re.I)
-    resolved_app = (path_match.group(1) if path_match else app_path).strip()
     if resolved_app or any(k in text.lower() for k in ("apk", "ipa", "android", "ios", "app")):
         import zipfile
         if resolved_app and re.match(r"^https?://", resolved_app, re.I):
@@ -497,6 +503,11 @@ def handle_chat(
                             app_issues.append({"title": "Missing AndroidManifest.xml in APK archive", "severity": "blocker", "screens": ["01"]})
                         if not any(n.startswith("lib/arm64-v8a/") for n in names) and any(n.startswith("lib/") for n in names):
                             app_issues.append({"title": "APK includes native libs without 64-bit arm64-v8a ABI (Google Play requirement)", "severity": "major", "screens": ["01"]})
+                        if size_kb > 153600:
+                            app_issues.append({"title": f"APK size ({round(size_kb / 1024)} MB) exceeds 150 MB Google Play APK limit — use Android App Bundle (.aab)", "severity": "major", "screens": ["01"]})
+                        dex_count = sum(1 for n in names if n.startswith("classes") and n.endswith(".dex"))
+                        if dex_count:
+                            pkg_info.append(f"{dex_count} DEX file(s)")
                     else:
                         if not any(n.endswith("Info.plist") for n in names):
                             app_issues.append({"title": "Missing Info.plist in iOS IPA/App bundle", "severity": "blocker", "screens": ["01"]})
@@ -534,6 +545,23 @@ def handle_chat(
             pdir.mkdir(parents=True, exist_ok=True)
             (run_dir / "demo.json").write_text(json.dumps({"name": p.name, "url": str(p)}), encoding="utf-8")
             (pdir / "findings.json").write_text(json.dumps({"issues": app_issues}, ensure_ascii=False), encoding="utf-8")
+            svg_lines = [
+                f"<svg xmlns='http://www.w3.org/2000/svg' width='402' height='874' viewBox='0 0 402 874'>",
+                "<rect width='402' height='874' fill='#141126'/>",
+                "<rect x='18' y='24' width='366' height='826' rx='16' fill='#1d1836' stroke='#73e65c' stroke-width='3'/>",
+                f"<text x='36' y='74' fill='#73e65c' font-family='monospace' font-size='18' font-weight='bold'>BUGARCADE MOBILE AUDIT</text>",
+                f"<text x='36' y='112' fill='#ffffff' font-family='sans-serif' font-size='16' font-weight='bold'>{p.name[:34]}</text>",
+                f"<text x='36' y='142' fill='#b6b0d6' font-family='monospace' font-size='13'>Size: {round(size_kb / 1024, 1)} MB · {'iOS' if is_ios else 'Android'}</text>",
+                f"<text x='36' y='170' fill='#b6b0d6' font-family='monospace' font-size='12'>{', '.join(pkg_info)[:44]}</text>",
+                f"<text x='36' y='220' fill='#ffd166' font-family='monospace' font-size='14'>Findings: {len(app_issues)}</text>",
+            ]
+            for idx_i, iss in enumerate(app_issues[:8]):
+                svg_lines.append(f"<text x='36' y='{256 + idx_i * 34}' fill='#ff8a8a' font-family='sans-serif' font-size='12'>• {iss['title'][:46]}</text>")
+            if not app_issues:
+                svg_lines.append("<text x='36' y='260' fill='#48d597' font-family='sans-serif' font-size='14'>✓ Package archive passed static checks</text>")
+            svg_lines.append("</svg>")
+            (pdir / "01.svg").write_text("\n".join(svg_lines), encoding="utf-8")
+            (pdir / "01.json").write_text(json.dumps({"title": p.name, "elements": []}, ensure_ascii=False), encoding="utf-8")
             (pdir / "trace.json").write_text(json.dumps({
                 "schema": "ecr/0.1",
                 "app": {"id": p.name, "platform": "ios" if is_ios else "android"},
@@ -556,7 +584,7 @@ def handle_chat(
         )
         if ai_note:
             reply += f"\n\n🤖 {prov.title()} ({model}) AI Analysis:\n{ai_note}"
-        return {"ok": True, "reply": reply, "runLoaded": bool(report_url), "runDir": str(run_dir) if report_url else "", "reportUrl": report_url}
+        return {"ok": True, "reply": reply, "runLoaded": bool(report_url), "runDir": str(run_dir) if report_url else "", "reportUrl": report_url, "appliedAppPath": resolved_app}
 
     # 3. General QA / AI conversation
     ai_note, _ = call_ai(text, prov, model, token, f"Active URL: {selected_url or 'none'} · Provider: {prov} · Model: {model}")

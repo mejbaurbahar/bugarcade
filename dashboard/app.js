@@ -1279,6 +1279,7 @@ function wireTestModal() {
       const res = await r.json();
       appendMsg("bot", res.reply || res.error || "Done.", res.reportUrl);
       if (res.appliedUrl && $("#test-url")) $("#test-url").value = res.appliedUrl;
+      if (res.appliedAppPath && $("#app-path")) $("#app-path").value = res.appliedAppPath;
       if (res.appliedTheme && $("#test-theme")) $("#test-theme").value = res.appliedTheme;
       if (res.appliedLocale && $("#test-locale")) $("#test-locale").value = res.appliedLocale;
       if (Array.isArray(res.appliedScreens) && res.appliedScreens.length) {

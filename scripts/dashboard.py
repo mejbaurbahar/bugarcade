@@ -534,6 +534,8 @@ def make_handler(app):
                         current_run=current_run,
                         on_progress=app.update_live,
                     )
+                except Exception as e:
+                    return self.send(500, {"ok": False, "error": f"Chat execution failed: {e}"})
                 finally:
                     with app.lock:
                         app.live_status = {**app.live_status, "active": False}
