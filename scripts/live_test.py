@@ -60,16 +60,20 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
     )
     issues = []
     if load_err:
-        issues.append({"title": f"Page failed to load cleanly: {load_err}", "severity": "blocker", "screens": [nn]})
+        issues.append({"title": f"Page failed to load cleanly: {load_err}", "severity": "blocker", "screens": [nn], "ruleId": "NET-LOAD-01", "selector": "document", "confidence": 1.0, "verificationStatus": "Confirmed"})
     if not overflow["clipped"] and overflow["sw"] > overflow["iw"] + 2:
         issues.append({
             "title": f"Horizontal overflow detected ({overflow['sw']}px content on {overflow['iw']}px viewport)",
             "severity": "major",
             "screens": [nn],
+            "ruleId": "LAYOUT-OVERFLOW-01",
+            "selector": "html",
+            "confidence": 0.98,
+            "verificationStatus": "Confirmed",
         })
     a11y_line = a11y.web(raw_els, w, h)
     if a11y_line:
-        issues.append({"title": a11y_line, "severity": "minor", "screens": [nn]})
+        issues.append({"title": a11y_line, "severity": "minor", "screens": [nn], "ruleId": "A11Y-TOUCH-01", "selector": "button, a", "confidence": 0.95, "verificationStatus": "Confirmed"})
 
     # Deduplicate errors and suppress generic Chromium console duplicates when HTTP status is already recorded
     seen_msgs = set()
@@ -80,7 +84,7 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
         short = msg[:160]
         if short not in seen_msgs:
             seen_msgs.add(short)
-            issues.append({"title": short, "severity": "major", "screens": [nn]})
+            issues.append({"title": short, "severity": "major", "screens": [nn], "ruleId": "JS-CONSOLE-01", "selector": "console", "confidence": 0.95, "verificationStatus": "Confirmed"})
             if len(seen_msgs) >= 5:
                 break
     seen_http = set()
@@ -88,7 +92,7 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
         short = msg[:160]
         if short not in seen_http:
             seen_http.add(short)
-            issues.append({"title": short, "severity": "minor", "screens": [nn]})
+            issues.append({"title": short, "severity": "minor", "screens": [nn], "ruleId": "NET-HTTP-01", "selector": "network", "confidence": 0.98, "verificationStatus": "Confirmed"})
             if len(seen_http) >= 5:
                 break
     if mindset:
