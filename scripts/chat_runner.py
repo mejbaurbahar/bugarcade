@@ -438,6 +438,7 @@ def handle_chat(
             actions=actions,
             on_progress=on_progress,
             browser=run_browser,
+            explore=is_full_test,
         )
         run_data = app_loader([run_dir]) if app_loader else {"run": run_dir.name, "personas": []}
         rdata = report.build_report_data(run_data)

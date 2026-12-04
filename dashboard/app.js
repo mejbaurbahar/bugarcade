@@ -1186,6 +1186,7 @@ function wireTestModal() {
   };
   let liveTimer = null;
   let lastCompleted = -1;
+  let liveCollapsed = false;
   const renderLiveRunner = (prog) => {
     const box = $("#live-runner");
     if (!box) return;
@@ -1194,6 +1195,7 @@ function wireTestModal() {
       return;
     }
     box.hidden = false;
+    box.classList.toggle("collapsed", !prog.active && liveCollapsed);
     const total = prog.total || (prog.devices ? prog.devices.length : 1);
     const done = prog.completed || 0;
     const pct = Math.round((done / Math.max(1, total)) * 100);
@@ -1219,6 +1221,7 @@ function wireTestModal() {
     box.replaceChildren(
       h("div", { class: "live-head" },
         h("div", { class: "live-title" }, statusText),
+        !prog.active ? h("button", { type: "button", class: "fit", onclick: () => { liveCollapsed = !liveCollapsed; renderLiveRunner(prog); } }, liveCollapsed ? "▾ Devices" : "▴ Minimize") : null,
         !prog.active ? h("button", { type: "button", class: "fit", onclick: () => { box.hidden = true; } }, "✕ Close") : null),
       h("div", { class: "live-bar" }, h("i", { style: `width:${pct}%` })),
       h("div", { class: "live-grid" }, ...cards),
@@ -1241,12 +1244,14 @@ function wireTestModal() {
   };
   const startLivePolling = () => {
     lastCompleted = 0;
+    liveCollapsed = false;
     if (liveTimer) clearInterval(liveTimer);
     pollLive();
     liveTimer = setInterval(pollLive, 700);
   };
   const stopLivePolling = async () => {
     if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+    liveCollapsed = true;
     await pollLive();
   };
 

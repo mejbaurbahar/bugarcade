@@ -99,7 +99,7 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
     return issues
 
 
-def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, actions=None, on_progress=None, browser="chromium"):
+def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, actions=None, on_progress=None, browser="chromium", explore=False):
     """Captures one or more screen profiles on `url` and returns the created run Path."""
     parsed = urlsplit(url.strip())
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -265,6 +265,47 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
                         plan["issues"] = len(issues)
                     except Exception as e:
                         issues.append({"title": f"Action '{atype} {target}' failed: {str(e).splitlines()[0][:120]}", "severity": "major", "screens": [steps[-1]["evidence"]["screen"]]})
+
+                # Autonomous multi-screen exploration when explore=True (discover & click up to 2 internal links/CTAs)
+                if explore:
+                    try:
+                        candidates = page.evaluate("""() => {
+                            const seen = new Set([location.href]);
+                            const out = [];
+                            for (const a of document.querySelectorAll('a[href]')) {
+                                const txt = (a.innerText || '').trim().replace(/\\s+/g, ' ');
+                                if (!txt || txt.length > 40) continue;
+                                if (/log\\s*out|sign\\s*out|delete|remove/i.test(txt)) continue;
+                                const cs = getComputedStyle(a);
+                                const r = a.getBoundingClientRect();
+                                if (cs.display === 'none' || cs.visibility === 'hidden' || r.width < 10 || r.height < 10) continue;
+                                let u;
+                                try { u = new URL(a.href, location.href); } catch { continue; }
+                                if (u.origin !== location.origin || !/^https?:$/.test(u.protocol)) continue;
+                                if (seen.has(u.href) || u.pathname === location.pathname && u.hash) continue;
+                                seen.add(u.href);
+                                out.push({ text: txt, href: u.href });
+                                if (out.length >= 2) break;
+                            }
+                            return out;
+                        }""")
+                        for c_idx, cand in enumerate(candidates or []):
+                            nn = f"{len(steps) + 1:02d}"
+                            plan["step"] = f"Exploring '{cand['text']}'..."
+                            emit(idx, f"Exploring '{cand['text']}' on {label}...")
+                            try:
+                                page.goto(cand["href"], wait_until="domcontentloaded", timeout=15000)
+                                with contextlib.suppress(Exception):
+                                    page.wait_for_load_state("networkidle", timeout=2500)
+                                page.wait_for_timeout(350)
+                                steps.append({"id": f"s{len(steps) + 1}", "action": {"type": "tapOn", "target": {"text": cand["text"]}}, "evidence": {"screen": nn, "size": [w, h]}})
+                                issues.extend(_capture_step(page, pdir, nn, cand["href"], w, h, errors, http_errors, mindset=m_role))
+                                plan["latestScreen"] = nn
+                                plan["issues"] = len(issues)
+                            except Exception:
+                                pass
+                    except Exception:
+                        pass
 
                 context.close()
                 (pdir / "findings.json").write_text(json.dumps({"issues": issues}, ensure_ascii=False), encoding="utf-8")
