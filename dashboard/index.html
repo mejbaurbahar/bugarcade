@@ -139,7 +139,13 @@
         </div>
         <div class="row" style="margin-top:8px">
           <input type="text" id="device-search" aria-label="Search brand or device" placeholder="Search brand, device, or resolution (e.g. Samsung, 1920x1080, 4K)..." style="flex:1">
-          <select id="brand-filter" aria-label="Filter by brand" style="max-width:155px">
+          <select id="os-filter" aria-label="Filter by OS" style="max-width:130px">
+            <option value="all">All OS</option>
+          </select>
+          <select id="os-version" aria-label="OS Version" style="max-width:165px" hidden>
+            <option value="">Latest</option>
+          </select>
+          <select id="brand-filter" aria-label="Filter by brand" style="max-width:145px">
             <option value="all">All Brands</option>
           </select>
         </div>

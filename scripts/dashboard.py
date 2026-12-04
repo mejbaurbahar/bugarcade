@@ -454,7 +454,7 @@ def make_handler(app):
                 return self.send(200, (PAGE / name).read_bytes(), kind)
             if url.path == "/api/devices":
                 import devices
-                return self.send(200, {"devices": devices.DEVICES})
+                return self.send(200, {"devices": devices.DEVICES, "osMatrix": devices.OS_MATRIX})
             if url.path == "/api/live-status":
                 with app.lock:
                     return self.send(200, app.live_status)

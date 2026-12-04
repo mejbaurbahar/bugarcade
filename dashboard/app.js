@@ -954,11 +954,20 @@ function wireTestModal() {
   const iconFor = (f) => f === "desktop" ? "🖥️" : f === "laptop" ? "💻" : f === "tablet" ? "📲" : "📱";
 
   let activeBrand = "all";
+  let activeOs = "all";
+  let osMatrix = {};
   const renderGrid = () => {
     const q = query.toLowerCase();
-    const shown = catalog.filter((d) => (activeForm === "all" || d.form === activeForm)
-      && (activeBrand === "all" || d.brand === activeBrand)
-      && (!q || `${d.brand} ${d.name} ${d.form} ${d.w}x${d.h}`.toLowerCase().includes(q)));
+    const shown = catalog.filter((d) => {
+      if (activeForm !== "all" && d.form !== activeForm) return false;
+      if (activeBrand !== "all" && d.brand !== activeBrand) return false;
+      if (activeOs !== "all") {
+        const dos = d.os || (d.form === "desktop" || d.form === "laptop" ? "Windows,macOS" : "");
+        if (!dos.toLowerCase().includes(activeOs.toLowerCase())) return false;
+      }
+      if (q && !`${d.brand} ${d.name} ${d.form} ${d.os || ""} ${d.w}x${d.h}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
     $("#screen-grid").replaceChildren(...shown.map((d) => {
       const on = selected.has(d.id);
       const cb = h("input", { type: "checkbox", value: d.id, checked: on, onchange: () => {
@@ -980,6 +989,22 @@ function wireTestModal() {
       const r = await fetch("api/devices");
       const data = await r.json();
       catalog = data.devices || [];
+      osMatrix = data.osMatrix || {};
+      const osf = $("#os-filter");
+      const osv = $("#os-version");
+      if (osf) {
+        osf.replaceChildren(h("option", { value: "all" }, "All OS"),
+          ...Object.keys(osMatrix).map((k) => h("option", { value: k }, k)));
+        osf.onchange = () => {
+          activeOs = osf.value;
+          const vers = osMatrix[activeOs] || [];
+          if (osv) {
+            osv.hidden = !vers.length;
+            osv.replaceChildren(...vers.map((v) => h("option", { value: v }, v)));
+          }
+          renderGrid();
+        };
+      }
       const bf = $("#brand-filter");
       if (bf) {
         const brands = [...new Set(catalog.map((d) => d.brand).filter(Boolean))];
