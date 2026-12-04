@@ -233,7 +233,7 @@ h2:first-child { margin-top: 0; }
 .map-tools { position: absolute; left: 14px; top: 12px; right: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; pointer-events: none; }
 .map-tools > * { pointer-events: auto; }
 .testers {
-  display: flex; flex-wrap: wrap; gap: 6px;
+  display: flex; flex-wrap: wrap; gap: 6px; max-height: 76px; overflow-y: auto;
   background: var(--panel-glass); border: 2px solid var(--line); border-radius: 4px; padding: 6px; max-width: 100%;
   box-shadow: var(--shadow);
 }
@@ -305,7 +305,7 @@ body:not(.static) .actions, body.edited .actions { display: flex; }
 .mode-nav[hidden] { display: none; }
 .launcher-tabs { display: flex; gap: 6px; border-bottom: 2px solid var(--line); padding-bottom: 10px; margin-bottom: 4px; }
 .ltab { flex: 1; padding: 7px 10px; border-radius: 4px; font-size: 11px; font-weight: 700; background: var(--panel-2); border: 2px solid var(--line); }
-.ltab.on { background: var(--accent); border-color: #0f0d1a; color: var(--accent-ink); }
+.ltab.on { background: var(--accent); border-color: #0f0d1a; color: #0f0d1a !important; }
 .cmd-box {
   margin: 0; padding: 10px 12px; border-radius: 4px; background: var(--hud); border: 2px solid var(--line);
   font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; color: var(--accent);
@@ -313,7 +313,7 @@ body:not(.static) .actions, body.edited .actions { display: flex; }
 .chat-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .side-tabs { display: flex; gap: 6px; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 2px solid var(--line); }
 .stab { flex: 1; padding: 6px 10px; font-size: 11px; font-weight: 700; background: var(--panel-2); border: 2px solid var(--line); border-radius: 4px; }
-.stab.on { background: var(--accent); border-color: #0f0d1a; color: var(--accent-ink); }
+.stab.on { background: var(--accent); border-color: #0f0d1a; color: #0f0d1a !important; }
 .side-chat { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .side-chat[hidden], #map-side[hidden] { display: none; }
 .setup-pill {
@@ -337,7 +337,8 @@ body:not(.static) .actions, body.edited .actions { display: flex; }
 .qmode:hover { border-color: var(--accent); background: var(--accent-glow); }
 .qmode b { display: block; font-family: "Silkscreen", monospace; font-size: 12px; color: var(--text); }
 .qmode small { display: block; font-size: 11.5px; color: var(--muted); }
-.test-card { max-width: 680px; width: 100%; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.test-card { max-width: 720px; width: 100%; max-height: 92vh; display: flex; flex-direction: column; overflow-y: auto; }
+.test-card .row { flex-wrap: wrap; }
 .btn-link {
   display: inline-flex; align-items: center; gap: 5px; text-decoration: none;
   background: var(--panel-2); border: 2px solid var(--line); border-radius: 4px;
@@ -348,7 +349,7 @@ body:not(.static) .actions, body.edited .actions { display: flex; }
 .btn-link[hidden] { display: none; }
 .filter-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .ftab { padding: 4px 10px; border-radius: 3px; font-size: 11px; background: var(--panel-2); border: 2px solid var(--line); }
-.ftab.on { background: var(--accent); border-color: #0f0d1a; color: var(--accent-ink); font-weight: 700; }
+.ftab.on { background: var(--accent); border-color: #0f0d1a; color: #0f0d1a !important; font-weight: 700; }
 .field-label { display: block; font-family: "Silkscreen", monospace; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
 .test-section-head { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .test-quick { display: inline-flex; gap: 6px; font-weight: 500; }
@@ -359,7 +360,7 @@ body:not(.static) .actions, body.edited .actions { display: flex; }
   cursor: pointer; transition: border-color .12s, background .12s;
 }
 .screen-opt:hover { border-color: var(--line-strong); }
-.screen-opt.on { border-color: var(--accent); background: var(--accent-glow); }
+.screen-opt.on { border-color: var(--accent); background: #192a28; box-shadow: inset 0 0 0 1px rgba(122, 242, 106, 0.35); }
 .screen-opt input { width: auto; accent-color: var(--accent); margin: 0; }
 .so-icon { font-size: 18px; line-height: 1; }
 .screen-opt span b { display: block; font-size: 12.5px; color: var(--text); }
