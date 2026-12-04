@@ -1085,18 +1085,37 @@ function wireTestModal() {
   for (const b of $("#side-tabs")?.querySelectorAll(".stab") || []) b.onclick = () => setSideTab(b.dataset.side);
 
   const updateSetupPill = () => {
-    const model = ($("#hf-model")?.value || "Qwen2.5-VL-72B").split("/").pop();
+    const savedAi = (() => { try { return JSON.parse(localStorage.getItem("bugarcade-ai") || "{}"); } catch { return {}; } })();
+    const model = (savedAi.model || $("#hf-model")?.value || "Qwen2.5-VL-72B").split("/").pop();
     const target = activeMode === "app"
       ? ($("#app-path")?.value.trim() || "App Testing")
       : ($("#test-url")?.value.trim() || "Website");
     const count = activeMode === "app" ? "iOS/Android" : `${selected.size} screens`;
-    if ($("#chat-setup-pill")) $("#chat-setup-pill").textContent = `Setup: ${target} · ${count} · ${model}`;
+    const keyTag = savedAi.key ? (savedAi.verified ? " · ✓ Key" : " · Key") : "";
+    if ($("#chat-setup-pill")) $("#chat-setup-pill").textContent = `Setup: ${target} · ${count} · ${model}${keyTag}`;
   };
   const finishSetupToChat = () => {
+    const tok = $("#hf-token")?.value.trim();
+    const mod = $("#hf-model")?.value;
+    if (tok || mod) {
+      try {
+        const cur = JSON.parse(localStorage.getItem("bugarcade-ai") || "{}");
+        if (tok) localStorage.setItem("bugarcade-ai", JSON.stringify({ provider: cur.provider || "huggingface", model: mod || cur.model || "", key: tok, verified: cur.key === tok ? cur.verified : false }));
+      } catch (_) {}
+    }
     updateSetupPill();
     modal.hidden = true;
     setSideTab("chat");
   };
+  if ($("#chat-open-ai-key")) {
+    $("#chat-open-ai-key").onclick = () => {
+      S.mapSel = null;
+      S.mapShot = null;
+      renderMap();
+      setSideTab("inspector");
+      requestAnimationFrame(() => $("#insp-ai-key")?.focus());
+    };
+  }
   if ($("#setup-done-web")) $("#setup-done-web").onclick = finishSetupToChat;
   if ($("#setup-done-app")) $("#setup-done-app").onclick = finishSetupToChat;
 

@@ -76,7 +76,10 @@
     </div>
     <div id="map-side"></div>
     <div id="side-chat" class="side-chat" hidden>
-      <div class="setup-pill" id="chat-setup-pill">Setup: Default · Qwen2.5-VL-72B</div>
+      <div class="row" style="gap:6px;align-items:center">
+        <div class="setup-pill" id="chat-setup-pill" style="flex:1;margin:0">Setup: Default · Qwen2.5-VL-72B</div>
+        <button type="button" class="fit" id="chat-open-ai-key" title="Configure & verify Hugging Face / OpenAI / Gemini / Anthropic API key">🔑 Key</button>
+      </div>
       <div class="chat-quick" id="chat-quick">
         <button type="button" class="ftab" data-q="/add test fully">🔥 /add test fully</button>
         <button type="button" class="ftab" data-q="Test https://nerja.ai on iPhone 16 Pro and MacBook Air">nerja.ai</button>
@@ -86,7 +89,7 @@
         <div class="chat-msg bot"><b>BUGARCADE AI</b>Setup ready! Enter a prompt below and I will run the test and update the map on the left.</div>
       </div>
       <div class="row" style="margin-top:8px">
-        <input type="text" id="chat-input" placeholder="e.g. Test https://nerja.ai on Mobile & Desktop...">
+        <input type="text" id="chat-input" aria-label="AI QA prompt" placeholder="e.g. Test https://nerja.ai on Mobile & Desktop...">
         <button type="button" id="chat-send" class="fit primary">Send ▶</button>
       </div>
     </div>
@@ -173,14 +176,14 @@
       <div class="box" style="margin-top:10px;margin-bottom:4px">
         <h3>🤖 Hugging Face AI Model (huggingface.co)</h3>
         <div class="row">
-          <select id="hf-model">
+          <select id="hf-model" aria-label="Hugging Face model">
             <option value="Qwen/Qwen2.5-VL-72B-Instruct">Qwen2.5-VL-72B-Instruct (Vision + UI QA)</option>
             <option value="Qwen/Qwen2.5-72B-Instruct">Qwen2.5-72B-Instruct (Fast QA Agent)</option>
             <option value="meta-llama/Llama-3.3-70B-Instruct">Llama-3.3-70B-Instruct (General QA)</option>
             <option value="deepseek-ai/DeepSeek-R1">DeepSeek-R1 (Deep Bug Reasoning)</option>
             <option value="mistralai/Mistral-Small-24B-Instruct-2501">Mistral-Small-24B (Lightweight)</option>
           </select>
-          <input type="password" id="hf-token" placeholder="HF Token (hf_... optional)" style="max-width:210px">
+          <input type="password" id="hf-token" aria-label="Hugging Face API token" placeholder="HF Token (hf_... optional)" style="max-width:210px">
         </div>
       </div>
 

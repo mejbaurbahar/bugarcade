@@ -305,7 +305,7 @@ def _humanize_issue(title, hint=""):
     return (clean, "Detected during automated multi-device browser inspection.", hint or "Inspect the attached screenshot in the full report.")
 
 
-def format_chat_summary(rdata, target_url="", actions=None, theme="dark", locale="en-US"):
+def format_chat_summary(rdata, target_url="", actions=None, theme="dark", locale="en-US", is_current_summary=False):
     """Formats QA findings into a deduplicated, plain-English summary anyone can understand."""
     s = rdata["summary"]
     findings = rdata.get("findings") or []
@@ -326,8 +326,9 @@ def format_chat_summary(rdata, target_url="", actions=None, theme="dark", locale
     items = sorted(grouped.values(), key=lambda x: (sev_rank.get(x["sev"], 9), -len(x["devices"])))
     act_str = f" · Actions: {', '.join(a['type'] + ' ' + a['target'] for a in actions)}" if actions else ""
     header_target = target_url or rdata.get("appName") or "App"
+    title_line = f"📋 Current Run Summary — {header_target}" if is_current_summary else f"✅ QA Test Complete — {header_target}"
     lines = [
-        f"✅ QA Test Complete — {header_target}",
+        title_line,
         f"📊 Health Score: {rdata['score']}/100 (Grade {rdata['grade']}) · {s['devices']} screens tested · {len(items)} unique issue(s) ({s['totalFindings']} total){act_str}",
         f"🎨 Theme: {theme} · 🌐 Locale: {locale}",
     ]
@@ -386,12 +387,25 @@ def handle_chat(
         issues = "\n".join(f"• [{f['severity'].upper()}] {f['title']} ({f['device']}) — Fix: {f['hint']}" for f in rdata["findings"][:6])
         telemetry = f"Current Run: {rdata['appName']}\nScore: {rdata['score']}/100 ({rdata['grade']})\nFindings:\n{issues or 'None'}"
         ai_note, _ = call_ai(clean_text, prov, model, token, telemetry)
-        reply = format_chat_summary(rdata, target_url=rdata["appName"], theme=theme)
+        reply = format_chat_summary(rdata, target_url=rdata["appName"], theme=theme, is_current_summary=True)
         if ai_note:
             reply += f"\n\n🤖 {prov.title()} ({model}):\n{ai_note}"
         return {"ok": True, "reply": reply, "runLoaded": False, "reportUrl": "/api/report.html"}
 
-    target_url = urls[0] if urls else (selected_url.strip() if selected_url and URL_RE.match(selected_url.strip()) and wants_run else "")
+    current_page_url = ""
+    if current_run and not urls and not selected_url:
+        for p in (current_run.get("personas") or []):
+            for sc in (p.get("screens") or {}).values():
+                if sc.get("pageUrl") and URL_RE.match(str(sc["pageUrl"])):
+                    current_page_url = str(sc["pageUrl"])
+                    break
+            if current_page_url:
+                break
+
+    target_url = urls[0] if urls else (
+        selected_url.strip() if selected_url and URL_RE.match(selected_url.strip()) and wants_run
+        else (current_page_url if current_page_url and wants_run else "")
+    )
 
     # 1. Website / URL testing (with optional multi-step actions + multi-mindset full suite)
     if target_url and not (app_path and any(k in low for k in ("apk", "ipa", "android app", "ios app", "uploaded"))):
