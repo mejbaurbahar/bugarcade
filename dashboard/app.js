@@ -584,7 +584,7 @@ function renderMap() {
     const canvas = h("canvas", {});
     const form = deviceFormFactor(rep.key);
     const card = h("button", { class: `map-node form-${form}${S.mapSel === n.g ? " sel" : ""}${n.testers.size ? "" : " unreached"}${faded ? " faded" : ""}`, style: `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px`,
-      onclick: (ev) => { if (S.mapDragged) return; S.mapSel = n.g; S.mapShot = null; renderMap(); ev.stopPropagation(); } },
+      onclick: (ev) => { if (S.mapDragged) return; S.mapSel = n.g; S.mapShot = null; renderMap(); window._setSideTab?.("inspector"); ev.stopPropagation(); } },
       h("div", { class: `thumb form-${form}`, style: `height:${n.h - 58}px` },
         form === "desktop" ? h("div", { class: "thumb-bar", "aria-hidden": "true" }, h("i"), h("i"), h("i")) : null,
         h("img", { src: screenUrl(rep.key, rep.nn), alt: "", class: matched ? "" : "other" }), canvas),
@@ -725,6 +725,7 @@ function introPanel(map) {
         if (res.ok) {
           badge.textContent = `✓ ${res.label || "Verified"}`;
           try { localStorage.setItem("bugarcade-ai", JSON.stringify({ provider: prov.value, model: mod.value.trim(), key: k, verified: true })); } catch (_) {}
+          window._updateSetupPill?.();
         } else {
           badge.textContent = res.error || "Invalid key";
         }
@@ -1123,6 +1124,7 @@ function wireTestModal() {
     if ($("#side-chat")) $("#side-chat").hidden = tab !== "chat";
     if (tab === "chat") $("#chat-input")?.focus();
   };
+  window._setSideTab = setSideTab;
   for (const b of $("#side-tabs")?.querySelectorAll(".stab") || []) b.onclick = () => setSideTab(b.dataset.side);
 
   const updateSetupPill = () => {
@@ -1173,6 +1175,8 @@ function wireTestModal() {
 
   const openChat = () => { updateSetupPill(); setSideTab("chat"); };
   window._openChat = openChat;
+  window._updateSetupPill = updateSetupPill;
+  updateSetupPill();
   if ($("#chat-open-btn")) $("#chat-open-btn").onclick = openChat;
   for (const qbtn of $("#chat-quick")?.querySelectorAll("button") || []) {
     qbtn.onclick = () => { $("#chat-input").value = qbtn.dataset.q; sendChat(); };
@@ -1381,10 +1385,22 @@ async function loadRunData() {
 
 function wire() {
   try { applyTheme(localStorage.getItem("mat-theme") || "dark"); } catch (_) { applyTheme("dark"); }
-  fetch("https://api.github.com/repos/mejbaurbahar/bugarcade").then((r) => r.ok ? r.json() : null).then((d) => {
+  (() => {
     const el = $("#gh-stars");
-    if (el && d && typeof d.stargazers_count === "number") el.textContent = String(d.stargazers_count);
-  }).catch(() => {});
+    try {
+      const cached = JSON.parse(localStorage.getItem("bugarcade-gh-stars") || "{}");
+      if (cached.ts && Date.now() - cached.ts < 3600000 && typeof cached.count === "number") {
+        if (el) el.textContent = String(cached.count);
+        return;
+      }
+    } catch (_) {}
+    fetch("https://api.github.com/repos/mejbaurbahar/bugarcade").then((r) => r.ok ? r.json() : null).then((d) => {
+      if (el && d && typeof d.stargazers_count === "number") {
+        el.textContent = String(d.stargazers_count);
+        try { localStorage.setItem("bugarcade-gh-stars", JSON.stringify({ count: d.stargazers_count, ts: Date.now() })); } catch (_) {}
+      }
+    }).catch(() => {});
+  })();
   const themeBtn = $("#theme-toggle");
   if (themeBtn) themeBtn.onclick = () => applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
   wireTestModal();
