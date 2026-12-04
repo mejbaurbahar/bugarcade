@@ -16,8 +16,12 @@ DEVICES = [
     {"id": "wearable-280", "brand": "Watch", "name": "Smartwatch WebView (280px)", "form": "mobile", "w": 280, "h": 320, "emulate": "iPhone SE"},
 
     # ---------- MOBILE: SAMSUNG ----------
+    {"id": "galaxy-s25-ultra", "brand": "Samsung", "name": "Galaxy S25 Ultra", "form": "mobile", "w": 412, "h": 915, "emulate": "Galaxy S24"},
+    {"id": "galaxy-s25", "brand": "Samsung", "name": "Galaxy S25", "form": "mobile", "w": 360, "h": 780, "emulate": "Galaxy S24"},
     {"id": "galaxy-s24-ultra", "brand": "Samsung", "name": "Galaxy S24 Ultra", "form": "mobile", "w": 412, "h": 915, "emulate": "Galaxy S24"},
     {"id": "galaxy-s24", "brand": "Samsung", "name": "Galaxy S24", "form": "mobile", "w": 360, "h": 780, "emulate": "Galaxy S24"},
+    {"id": "galaxy-s23-ultra", "brand": "Samsung", "name": "Galaxy S23 Ultra", "form": "mobile", "w": 412, "h": 915, "emulate": "Galaxy S24"},
+    {"id": "galaxy-a56", "brand": "Samsung", "name": "Galaxy A56", "form": "mobile", "w": 412, "h": 915, "emulate": "Galaxy S9+"},
     {"id": "galaxy-a54", "brand": "Samsung", "name": "Galaxy A54 5G", "form": "mobile", "w": 412, "h": 915, "emulate": "Galaxy S9+"},
     {"id": "galaxy-z-fold5-cover", "brand": "Samsung", "name": "Galaxy Z Fold 5 (Cover)", "form": "mobile", "w": 344, "h": 882, "emulate": "Galaxy S24"},
     {"id": "galaxy-z-fold5-inner", "brand": "Samsung", "name": "Galaxy Z Fold 5 (Unfolded)", "form": "tablet", "w": 674, "h": 841, "emulate": "Galaxy Tab S4"},
@@ -29,16 +33,24 @@ DEVICES = [
     {"id": "pixel-7", "brand": "Google", "name": "Pixel 7", "form": "mobile", "w": 412, "h": 915, "emulate": "Pixel 7"},
     {"id": "pixel-6a", "brand": "Google", "name": "Pixel 6a", "form": "mobile", "w": 412, "h": 915, "emulate": "Pixel 5"},
 
-    # ---------- MOBILE: ONEPLUS / XIAOMI / NOTHING ----------
+    # ---------- MOBILE: ONEPLUS / XIAOMI / NOTHING / REALME / MOTOROLA / SONY / OPPO / VIVO / HUAWEI ----------
+    {"id": "oneplus-13", "brand": "OnePlus", "name": "OnePlus 13", "form": "mobile", "w": 412, "h": 919, "emulate": "Pixel 7"},
     {"id": "oneplus-12", "brand": "OnePlus", "name": "OnePlus 12", "form": "mobile", "w": 412, "h": 919, "emulate": "Pixel 7"},
     {"id": "xiaomi-14", "brand": "Xiaomi", "name": "Xiaomi 14", "form": "mobile", "w": 412, "h": 915, "emulate": "Pixel 7"},
     {"id": "nothing-phone-2", "brand": "Nothing", "name": "Nothing Phone (2)", "form": "mobile", "w": 412, "h": 915, "emulate": "Pixel 7"},
+    {"id": "realme-gt-6", "brand": "Realme", "name": "Realme GT 6", "form": "mobile", "w": 412, "h": 915, "emulate": "Pixel 7"},
+    {"id": "motorola-edge-50", "brand": "Motorola", "name": "Motorola Edge 50", "form": "mobile", "w": 412, "h": 915, "emulate": "Pixel 7"},
+    {"id": "sony-xperia-1-vi", "brand": "Sony", "name": "Sony Xperia 1 VI", "form": "mobile", "w": 384, "h": 854, "emulate": "Pixel 7"},
+    {"id": "oppo-find-x7", "brand": "Oppo", "name": "Oppo Find X7", "form": "mobile", "w": 412, "h": 915, "emulate": "Pixel 7"},
+    {"id": "vivo-x100", "brand": "Vivo", "name": "Vivo X100", "form": "mobile", "w": 412, "h": 915, "emulate": "Pixel 7"},
+    {"id": "huawei-p60-pro", "brand": "Huawei", "name": "Huawei P60 Pro", "form": "mobile", "w": 400, "h": 872, "emulate": "Pixel 7"},
 
     # ---------- TABLET ----------
     {"id": "ipad-pro-13", "brand": "Apple", "name": "iPad Pro 13\" (M4)", "form": "tablet", "w": 1032, "h": 1376, "emulate": "iPad Pro 11"},
     {"id": "ipad-pro-11", "brand": "Apple", "name": "iPad Pro 11\"", "form": "tablet", "w": 834, "h": 1194, "emulate": "iPad Pro 11"},
     {"id": "ipad-air-11", "brand": "Apple", "name": "iPad Air 11\"", "form": "tablet", "w": 820, "h": 1180, "emulate": "iPad (gen 7)"},
     {"id": "ipad-mini", "brand": "Apple", "name": "iPad mini", "form": "tablet", "w": 744, "h": 1133, "emulate": "iPad Mini"},
+    {"id": "galaxy-tab-s11", "brand": "Samsung", "name": "Galaxy Tab S11", "form": "tablet", "w": 800, "h": 1280, "emulate": "Galaxy Tab S4"},
     {"id": "galaxy-tab-s9", "brand": "Samsung", "name": "Galaxy Tab S9", "form": "tablet", "w": 800, "h": 1280, "emulate": "Galaxy Tab S4"},
     {"id": "surface-pro-9", "brand": "Microsoft", "name": "Surface Pro 9", "form": "tablet", "w": 912, "h": 1368, "emulate": "iPad Pro 11"},
     {"id": "pixel-tablet", "brand": "Google", "name": "Pixel Tablet (Landscape)", "form": "tablet", "w": 1280, "h": 800, "emulate": "Galaxy Tab S4 landscape"},
@@ -53,11 +65,19 @@ DEVICES = [
     {"id": "laptop-1280", "brand": "Generic", "name": "Laptop 13\" Standard", "form": "laptop", "w": 1280, "h": 800, "emulate": "Desktop Chrome"},
     {"id": "chromebook-1366", "brand": "Google", "name": "Chromebook 14\"", "form": "laptop", "w": 1366, "h": 768, "emulate": "Desktop Chrome"},
 
-    # ---------- DESKTOP & MONITORS ----------
-    {"id": "desktop-hd", "brand": "Monitor", "name": "Desktop 720p HD", "form": "desktop", "w": 1280, "h": 720, "emulate": "Desktop Chrome"},
+    # ---------- DESKTOP & MONITORS (LambdaTest Full Resolution Matrix) ----------
+    {"id": "desktop-1024x768", "brand": "Monitor", "name": "Desktop 1024×768 (XGA)", "form": "desktop", "w": 1024, "h": 768, "emulate": "Desktop Chrome"},
+    {"id": "desktop-hd", "brand": "Monitor", "name": "Desktop 1280×720 (HD)", "form": "desktop", "w": 1280, "h": 720, "emulate": "Desktop Chrome"},
+    {"id": "desktop-1280x960", "brand": "Monitor", "name": "Desktop 1280×960", "form": "desktop", "w": 1280, "h": 960, "emulate": "Desktop Chrome"},
+    {"id": "desktop-1280x1024", "brand": "Monitor", "name": "Desktop 1280×1024 (SXGA)", "form": "desktop", "w": 1280, "h": 1024, "emulate": "Desktop Chrome"},
+    {"id": "desktop-1600x1200", "brand": "Monitor", "name": "Desktop 1600×1200 (UXGA)", "form": "desktop", "w": 1600, "h": 1200, "emulate": "Desktop Chrome"},
+    {"id": "desktop-1680x1050", "brand": "Monitor", "name": "Desktop 1680×1050 (WSXGA+)", "form": "desktop", "w": 1680, "h": 1050, "emulate": "Desktop Chrome"},
     {"id": "desktop-fhd", "brand": "Monitor", "name": "Desktop 1080p FHD (24\")", "form": "desktop", "w": 1920, "h": 1080, "emulate": "Desktop Chrome"},
+    {"id": "desktop-1920x1200", "brand": "Monitor", "name": "Desktop 1920×1200 (WUXGA)", "form": "desktop", "w": 1920, "h": 1200, "emulate": "Desktop Chrome"},
+    {"id": "desktop-2048x1536", "brand": "Monitor", "name": "Desktop 2048×1536 (QXGA)", "form": "desktop", "w": 2048, "h": 1536, "emulate": "Desktop Chrome"},
     {"id": "desktop-qhd", "brand": "Monitor", "name": "Desktop 1440p QHD (27\")", "form": "desktop", "w": 2560, "h": 1440, "emulate": "Desktop Chrome"},
     {"id": "imac-24", "brand": "Apple", "name": "iMac 24\" (4.5K)", "form": "desktop", "w": 2240, "h": 1260, "emulate": "Desktop Safari"},
+    {"id": "desktop-3840x1600", "brand": "LG", "name": "Ultrawide 38\" (3840×1600)", "form": "desktop", "w": 3840, "h": 1600, "emulate": "Desktop Chrome"},
     {"id": "desktop-4k", "brand": "Monitor", "name": "Desktop 4K UHD (32\")", "form": "desktop", "w": 3840, "h": 2160, "emulate": "Desktop Chrome"},
     {"id": "ultrawide-34", "brand": "LG", "name": "Ultrawide 34\" (21:9)", "form": "desktop", "w": 3440, "h": 1440, "emulate": "Desktop Chrome"},
     {"id": "super-ultrawide-49", "brand": "Samsung", "name": "Super Ultrawide 49\" (32:9)", "form": "desktop", "w": 5120, "h": 1440, "emulate": "Desktop Chrome"},

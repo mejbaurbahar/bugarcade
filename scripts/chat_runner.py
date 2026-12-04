@@ -421,6 +421,7 @@ def handle_chat(
                 actions = [{"type": "scroll", "target": "down"}]
         run_theme = "light" if "light" in low else ("dark" if "dark" in low else theme)
         run_locale = pick_locale_from_prompt(clean_text)
+        run_browser = "firefox" if "firefox" in low else ("webkit" if any(k in low for k in ("safari", "webkit")) else "chromium")
         run_dir = live_test.run_screen_test(
             target_url,
             chosen_screens,
@@ -428,6 +429,7 @@ def handle_chat(
             locale=run_locale,
             actions=actions,
             on_progress=on_progress,
+            browser=run_browser,
         )
         run_data = app_loader([run_dir]) if app_loader else {"run": run_dir.name, "personas": []}
         rdata = report.build_report_data(run_data)

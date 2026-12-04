@@ -553,6 +553,7 @@ def make_handler(app):
                         body.get("screens") or [],
                         theme=body.get("theme", "dark"),
                         locale=body.get("locale", "en-US"),
+                        browser=body.get("browser", "chromium"),
                         on_progress=app.update_live,
                     )
                 except ValueError as e:

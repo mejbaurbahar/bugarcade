@@ -137,7 +137,12 @@
           <button type="button" class="ftab" data-form="laptop">💻 Laptop</button>
           <button type="button" class="ftab" data-form="desktop">🖥️ Desktop</button>
         </div>
-        <input type="text" id="device-search" placeholder="Search brand or device (e.g. Samsung, iPhone, MacBook, 4K)..." style="margin-top:8px">
+        <div class="row" style="margin-top:8px">
+          <input type="text" id="device-search" aria-label="Search brand or device" placeholder="Search brand, device, or resolution (e.g. Samsung, 1920x1080, 4K)..." style="flex:1">
+          <select id="brand-filter" aria-label="Filter by brand" style="max-width:155px">
+            <option value="all">All Brands</option>
+          </select>
+        </div>
       </div>
 
       <div class="test-section-head">
@@ -159,6 +164,13 @@
       </div>
 
       <div class="row" style="margin-top:10px">
+        <label class="select">Browser
+          <select id="test-browser" aria-label="Browser engine">
+            <option value="chromium">Chrome / Edge (Chromium)</option>
+            <option value="firefox">Firefox</option>
+            <option value="webkit">Safari (WebKit)</option>
+          </select>
+        </label>
         <label class="select">Theme
           <select id="test-theme">
             <option value="dark">Dark</option>
@@ -166,7 +178,7 @@
           </select>
         </label>
         <label class="select">Locale
-          <input type="text" id="test-locale" value="en-US" style="width:90px">
+          <input type="text" id="test-locale" value="en-US" style="width:80px">
         </label>
         <label class="check-bug" style="margin:0;flex:none">
           <input type="checkbox" id="test-open-report" checked style="width:auto"> Auto-open Report

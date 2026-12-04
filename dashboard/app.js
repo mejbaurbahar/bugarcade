@@ -953,9 +953,11 @@ function wireTestModal() {
   let catalog = [], selected = new Set(PRESET_WEB), activeForm = "all", query = "", activeMode = "web";
   const iconFor = (f) => f === "desktop" ? "🖥️" : f === "laptop" ? "💻" : f === "tablet" ? "📲" : "📱";
 
+  let activeBrand = "all";
   const renderGrid = () => {
     const q = query.toLowerCase();
     const shown = catalog.filter((d) => (activeForm === "all" || d.form === activeForm)
+      && (activeBrand === "all" || d.brand === activeBrand)
       && (!q || `${d.brand} ${d.name} ${d.form} ${d.w}x${d.h}`.toLowerCase().includes(q)));
     $("#screen-grid").replaceChildren(...shown.map((d) => {
       const on = selected.has(d.id);
@@ -978,6 +980,13 @@ function wireTestModal() {
       const r = await fetch("api/devices");
       const data = await r.json();
       catalog = data.devices || [];
+      const bf = $("#brand-filter");
+      if (bf) {
+        const brands = [...new Set(catalog.map((d) => d.brand).filter(Boolean))];
+        bf.replaceChildren(h("option", { value: "all" }, `All Brands (${catalog.length})`),
+          ...brands.map((b) => h("option", { value: b }, b)));
+        bf.onchange = () => { activeBrand = bf.value; renderGrid(); };
+      }
     } catch (_) { catalog = []; }
     renderGrid();
   };
@@ -1284,7 +1293,7 @@ function wireTestModal() {
       const r = await fetch("api/test-screen", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Dashboard": "1" },
-        body: JSON.stringify({ url, screens, theme: $("#test-theme").value, locale: $("#test-locale").value.trim() || "en-US" }),
+        body: JSON.stringify({ url, screens, theme: $("#test-theme").value, locale: $("#test-locale").value.trim() || "en-US", browser: $("#test-browser")?.value || "chromium" }),
       });
       const res = await r.json().catch(() => ({}));
       if (!r.ok || !res.ok) {

@@ -99,7 +99,7 @@ def _capture_step(page, pdir, nn, url, w, h, errors, http_errors, load_err=None,
     return issues
 
 
-def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, actions=None, on_progress=None):
+def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, actions=None, on_progress=None, browser="chromium"):
     """Captures one or more screen profiles on `url` and returns the created run Path."""
     parsed = urlsplit(url.strip())
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -137,6 +137,7 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
         planned.append({
             "idx": idx, "pid": pid, "label": label, "w": w, "h": h,
             "form": form, "brand": brand, "mindset": m_role, "preset": preset,
+            "browser": (item.get("browser") or browser or "chromium").lower(),
             "status": "queued", "step": "Queued", "issues": 0, "latestScreen": "",
         })
 
@@ -165,9 +166,20 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
             ],
         })
 
-    emit(-1, "Launching Playwright Chromium...")
+    emit(-1, "Launching Playwright browser...")
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browsers = {}
+        def get_browser(eng):
+            key = eng if eng in ("chromium", "firefox", "webkit") else "chromium"
+            if key not in browsers:
+                try:
+                    browsers[key] = getattr(pw, key).launch(headless=True)
+                except Exception:
+                    if "chromium" not in browsers:
+                        browsers["chromium"] = pw.chromium.launch(headless=True)
+                    return browsers["chromium"], "chromium"
+            return browsers[key], key
+
         try:
             for plan in planned:
                 idx = plan["idx"]
@@ -175,6 +187,7 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
                 label = plan["label"]
                 w, h = plan["w"], plan["h"]
                 form, brand, m_role, preset = plan["form"], plan["brand"], plan["mindset"], plan["preset"]
+                browser, actual_eng = get_browser(plan["browser"])
                 pdir = run_dir / pid
                 pdir.mkdir(parents=True, exist_ok=True)
                 plan["status"] = "running"
@@ -272,7 +285,9 @@ def run_screen_test(url, screens, theme="dark", locale="en-US", runs_dir=None, a
                 plan["step"] = f"Done ({len(issues)} issue{'s' if len(issues) != 1 else ''})"
                 emit(idx, f"Completed {label} ({len(issues)} issue(s))")
         finally:
-            browser.close()
+            for b in browsers.values():
+                with contextlib.suppress(Exception):
+                    b.close()
 
     return run_dir
 
